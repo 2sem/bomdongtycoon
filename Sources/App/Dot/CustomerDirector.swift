@@ -83,6 +83,15 @@ final class CustomerDirector {
         Set(sessions.filter { $0.phase == .ordering || $0.phase == .waiting || ($0.phase == .walkingIn && $0.bubbleAge != nil) }.map(\.menu))
     }
 
+    /// X position of the nearest customer walking past `x` on the street, if within `maxDistance`.
+    func passingCustomerX(near x: CGFloat, maxDistance: CGFloat) -> CGFloat? {
+        sessions
+            .filter { $0.phase == .walkingIn || $0.phase == .walkingOut }
+            .map(\.position.x)
+            .filter { abs($0 - x) <= maxDistance }
+            .min(by: { abs($0 - x) < abs($1 - x) })
+    }
+
     func reset() {
         for session in sessions { session.node.removeFromParent() }
         sessions.removeAll()

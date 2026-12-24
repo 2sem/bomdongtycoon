@@ -134,7 +134,7 @@ GRASS = [("grass", 0), ("grass", 1), ("grass", 2), ("grass", 0), ("grass", 1), (
          ("grass", 2), ("grass", 1), ("grass_flower", 1), ("grass", 0), ("grass", 1), ("grass", 2)]
 
 
-def mock(tier, location, phase, customers, staff, plots, crate, night_stars=False):
+def mock(tier, location, phase, customers, staff, plots, crate, night_stars=False, flyer=None):
     from sprites import shop
     s = Scene(144, 312)
     if phase in ("noon", "morning"):
@@ -164,7 +164,10 @@ def mock(tier, location, phase, customers, staff, plots, crate, night_stars=Fals
         if want is not None:
             s.put("fx", "bubble", x, queue_y - 24)
             s.put("dish", dishes[want], x - 10 + 3 + 8, queue_y - 24 - 21 + 2 + 15)
-    s.put("char", "kid_boy", 134, queue_y - 3, "walk_side_0")
+    if flyer:
+        s.put("char", flyer[0], 134, queue_y - 3, flyer[1])
+    else:
+        s.put("char", "kid_boy", 134, queue_y - 3, "walk_side_0")
 
     oy = SHOP
     s.put("shop", f"tier{tier}_back", 0, oy + 63)
@@ -217,7 +220,7 @@ def mocks():
     main = mock(1, "market", "noon",
                 [("woman", "idle_down", 0), ("elder_man", "idle_down", 1), ("gourmet", "idle_down", 2)],
                 [("imo", "work_0"), ("chef", "work_1"), ("alba", "idle_down"), ("veteran_alba", "idle_down")],
-                plots_a, "half")
+                plots_a, "half", flyer=("flyer_woman", "work_0"))
     main.save(os.path.join(OUT, "mock_screen.png"))
     mock(0, "alley", "noon",
          [("kid_girl", "idle_down", 0), ("man", "idle_down", 0), ("elder_woman", "idle_down", None)],

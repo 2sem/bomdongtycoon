@@ -11,6 +11,12 @@ HEAD = [(5, 10), (4, 11), (3, 12), (3, 12), (3, 12), (3, 12), (3, 12), (3, 12), 
 CUSTOMER_POSES = ["idle_down", "walk_down_0", "walk_down_1", "walk_side_0", "walk_side_1",
                   "walk_up_0", "walk_up_1"]
 STAFF_POSES = ["idle_down", "work_0", "work_1", "tired"]
+FLYER_POSES = ["idle_down", "work_0", "work_1", "tired", "walk_side_0", "walk_side_1"]
+FLYER_ADULTS = ("man", "woman", "elder_man", "elder_woman")
+# Shared staff marker so reused adult customers read as the hired 전단지 알바, not a customer.
+FLYER_MARKER = dict(hat="cap", hat_colour="gold", tool="flyer")
+# Rain outfit for the hire: raincoat instead of an umbrella (an umbrella pole collides with the flyer hand).
+FLYER_RAIN = dict(shirt="gold", sleeve="long")
 
 
 def _facing(pose):
@@ -96,16 +102,24 @@ def _head(s, spec, hy, facing, tired):
         s.rect(6, hy - 2, 4, 2, hair)
         s.px(6, hy - 2, light)
     if style == "perm":
-        s.hline(4, hy - 1, 8, hair)
-        s.rect(2, hy, 12, 5, hair)
-        if facing == "down":
-            s.rect(4, hy + 4, 8, 1, skin)
-            s.rect(2, hy + 5, 2, 2, hair), s.rect(12, hy + 5, 2, 2, hair)
+        if spec.get("hat") == "cap":
+            # Keep the perm's side curls below the cap brim without corners sticking out above it.
+            if facing != "side":
+                s.rect(2, hy + 4, 2, 3, hair)
+                s.px(2, hy + 5, light)
+            s.rect(12, hy + 4, 2, 3, hair)
+            s.px(13, hy + 5, light)
         else:
-            s.rect(2, hy + 5, 2, 2, hair), s.rect(12, hy + 5, 2, 2, hair)
-        for x, r in ((4, 0), (7, -1), (10, 0), (3, 2), (6, 1), (9, 2), (12, 1), (5, 3), (11, 3)):
-            if facing != "down" or r < 4:
-                s.px(x, hy + r, light)
+            s.hline(4, hy - 1, 8, hair)
+            s.rect(2, hy, 12, 5, hair)
+            if facing == "down":
+                s.rect(4, hy + 4, 8, 1, skin)
+                s.rect(2, hy + 5, 2, 2, hair), s.rect(12, hy + 5, 2, 2, hair)
+            else:
+                s.rect(2, hy + 5, 2, 2, hair), s.rect(12, hy + 5, 2, 2, hair)
+            for x, r in ((4, 0), (7, -1), (10, 0), (3, 2), (6, 1), (9, 2), (12, 1), (5, 3), (11, 3)):
+                if facing != "down" or r < 4:
+                    s.px(x, hy + r, light)
 
     hat = spec.get("hat")
     if hat == "cap":
@@ -452,3 +466,15 @@ for weather in WEATHERS:
         dressed = {**spec, **OUTFITS[weather][name]}
         add("char", f"{name}_{weather}", [(p, draw(dressed, p)) for p in CUSTOMER_POSES], anchor=ANCHOR,
             duration=0.18, kind="poses", note=f"{name} dressed for {weather}; same poses and anchor as the base look")
+
+for name in FLYER_ADULTS:
+    base = {**CUSTOMERS[name], **FLYER_MARKER}
+    add("char", f"flyer_{name}", [(p, draw(base, p)) for p in FLYER_POSES], anchor=ANCHOR,
+        duration=0.3, kind="poses",
+        note=f"{name} hired as 전단지 알바 (gold cap + flyer); walk_side faces left, flip x for right")
+    for weather in WEATHERS:
+        outfit = FLYER_RAIN if weather == "rain" else OUTFITS[weather][name]
+        dressed = {**CUSTOMERS[name], **outfit, **FLYER_MARKER}
+        add("char", f"flyer_{name}_{weather}", [(p, draw(dressed, p)) for p in FLYER_POSES], anchor=ANCHOR,
+            duration=0.3, kind="poses",
+            note=f"{name} hired as 전단지 알바 in {weather}; same poses and anchor as flyer_{name}")

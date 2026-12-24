@@ -250,7 +250,9 @@ final class DotWorldScene: SKScene {
         let look = DayLook.at(progress: progress)
         backdrop.update(delta: delta, progress: progress, look: look, reduceMotion: reduce)
 
-        partTimer?.setActive(store.isPartTimerActive, animated: !reduce)
+        let passingX = partTimer.flatMap { director?.passingCustomerX(near: $0.streetX, maxDistance: 22) }
+        partTimer?.update(delta: delta, active: store.isPartTimerActive, remaining: store.partTimerRemaining,
+                          weather: store.weather, reduceMotion: reduce, passingCustomerX: passingX)
 
         let weather = store.weather
         if weather != lastWeather, let cue = Self.startSound(weather) { sound.play(cue) }

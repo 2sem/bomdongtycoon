@@ -20,6 +20,7 @@ import GameCore
 ///   -dotAutoplayIdle    like -dotAutoplay but never touches the world: only buys goals, claims missions and starts fever
 ///   -dotNoFever         with -dotAutoplay: never press the fever button (isolates the base economy)
 ///   -dotGift            keep a gift crate in the yard
+///   -dotPartTimer       keep the 전단지 알바 active (with `-dotPartTimerTired`, hold at 8 s remaining)
 ///   -dotNoAds           no ads at all, for screenshots and recordings
 ///   -dotAdsGrant        every rewarded request succeeds at once, with no ad (also marks every placement ready)
 ///   -dotAutoplayAds     with -dotAutoplay: also take the ad rewards (fever recharge, x2 missions, boost, gift)
@@ -276,6 +277,12 @@ enum DotDebug {
             }
         }
         if let wanted = wantedWeather, store.weather != wanted { store.debugStartWeather(wanted) }
+        if arguments.contains("-dotPartTimer") {
+            let hold = arguments.contains("-dotPartTimerTired") ? 8.0 : PartTimerSystem.shiftDuration
+            if !store.isPartTimerActive || arguments.contains("-dotPartTimerTired") {
+                store.progress.partTimerEndsAtPlaySeconds = store.progress.totalPlaySeconds + hold
+            }
+        }
         #endif
     }
 }
