@@ -121,6 +121,18 @@ enum DotDebug {
         #endif
     }
 
+    /// Seeded, autoplayed, demo, or ad-mocked QA runs must not emit analytics events.
+    static var suppressesAnalytics: Bool {
+        #if DEBUG
+        return arguments.contains("-dotSeed")
+            || wantsAutoplay
+            || arguments.contains("-dotDemo")
+            || arguments.contains("-dotAdsGrant")
+        #else
+        return false
+        #endif
+    }
+
     #if DEBUG
     private static let arguments = ProcessInfo.processInfo.arguments
     private static func value(after flag: String) -> String? {

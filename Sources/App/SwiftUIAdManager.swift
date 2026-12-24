@@ -101,6 +101,7 @@ final class SwiftUIAdManager: NSObject, ObservableObject {
             self.preparedPlacements.insert(placement)
             manager.show(rewardUnit: placement.unitName, needToWait: true, isTesting: Self.isTesting,
                          viewController: self.topmostViewController) { _, _, rewarded in
+                if rewarded { GameAnalytics.log(.adReward(placement: placement)) }
                 completion(rewarded)
             }
         }
