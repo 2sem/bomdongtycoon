@@ -96,6 +96,13 @@ public struct PartTimerDialog: View {
                     .dotText(.body, color: DotPalette.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                if store.canAffordPartTimer,
+                   let warning = store.paydayWarning(forPurchaseCost: store.partTimerFee) {
+                    Text(PaydayWarningText.line(for: warning))
+                        .dotText(.caption, color: DotPalette.redDark)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 coinButton
                 if isAdAvailable { adButton }
                 Button(action: onClose) {

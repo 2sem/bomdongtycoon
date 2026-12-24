@@ -48,7 +48,15 @@ public struct StaffSheet: View {
     @State private var placementToast: String?
     @State private var toastTask: Task<Void, Never>?
     @State private var pendingFire: WorkerItem?
+    @State private var pendingWarningHire: PendingWarningHire?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private struct PendingWarningHire {
+        let tier: Int
+        let name: String
+        let cost: Double
+        let execute: () -> Void
+    }
 
     public init(isPresented: Binding<Bool>, tab: Binding<StaffTab>) {
         self._isPresented = isPresented
@@ -75,6 +83,16 @@ public struct StaffSheet: View {
         } message: { worker in
             Text(String(format: String(localized: "dot.fire.message"),
                         staffName(worker.tier), CoinFormat.string(WageSystem.wage(forTier: worker.tier))))
+        }
+        .alert(
+            String(localized: "dot.payday.confirm.title"),
+            isPresented: Binding(get: { pendingWarningHire != nil }, set: { if !$0 { pendingWarningHire = nil } }),
+            presenting: pendingWarningHire
+        ) { pending in
+            Button(String(localized: "dot.payday.confirm.hire")) { pending.execute() }
+            Button(String(localized: "취소"), role: .cancel) {}
+        } message: { pending in
+            Text(hireWarningMessage(for: pending))
         }
         .overlay(alignment: .top) {
             if let placementToast {
@@ -211,8 +229,14 @@ public struct StaffSheet: View {
         DotScroll {
             DotSectionHeader(String(localized: "직원 고용"))
             ForEach(1...3, id: \.self) { tier in
-                HireTierRow(tier: tier, onHired: { result in tab = .assign; announce(result) })
-                    .environmentObject(store)
+                HireTierRow(
+                    tier: tier,
+                    onRequestHire: { cost, execute in
+                        requestHire(tier: tier, cost: cost, execute: execute)
+                    },
+                    onHired: { result in tab = .assign; announce(result) }
+                )
+                .environmentObject(store)
             }
             HireFarmWorkerRow(
                 tier: 5,
@@ -223,6 +247,9 @@ public struct StaffSheet: View {
                 isUnlocked: store.farm.plots.count > 2,
                 unlockHint: String(localized: "dot.staff.unlock.plots"),
                 cashierHint: cashierHireHint(tier: 5),
+                onRequestHire: { cost, execute in
+                    requestHire(tier: 5, cost: cost, execute: execute)
+                },
                 onHire: {
                     let result = store.hireVeteranAlba()
                     tab = .assign
@@ -235,6 +262,9 @@ public struct StaffSheet: View {
                 count: store.stall.farmerCount,
                 isUnlocked: store.stall.stallTier >= 1,
                 unlockHint: String(localized: "dot.staff.unlock.restaurant"),
+                onRequestHire: { cost, execute in
+                    requestHire(tier: 4, cost: cost, execute: execute)
+                },
                 onHire: {
                     let result = store.hireFarmer()
                     tab = .assign
@@ -242,6 +272,25 @@ public struct StaffSheet: View {
                 }
             )
         }
+    }
+
+    /// Gates a hire behind a confirmation alert when payday is near and the hire + new wage would
+    /// cause a strike.
+    private func requestHire(tier: Int, cost: Double, execute: @escaping () -> Void) {
+        let addedWage = WageSystem.wage(forTier: tier)
+        if store.paydayWarning(forPurchaseCost: cost, addedWage: addedWage) != nil {
+            pendingWarningHire = PendingWarningHire(tier: tier, name: staffName(tier), cost: cost, execute: execute)
+            return
+        }
+        execute()
+    }
+
+    private func hireWarningMessage(for pending: PendingWarningHire) -> String {
+        let base = String(format: String(localized: "dot.payday.confirm.message"),
+                          pending.name, CoinFormat.string(pending.cost))
+        let warning = store.paydayWarning(forPurchaseCost: pending.cost,
+                                          addedWage: WageSystem.wage(forTier: pending.tier))
+        return PaydayWarningText.appending(to: base, warning: warning)
     }
 
     // MARK: - Build worker items from store state
@@ -726,6 +775,7 @@ private struct HireTierRow: View {
     @EnvironmentObject var store: GameStore
     @Environment(\.dotPlaySound) private var play
     let tier: Int
+    let onRequestHire: (Double, @escaping () -> Void) -> Void
     let onHired: (GameStore.HireResult?) -> Void
 
     private var def: UpgradeDefinition { UpgradeDefinitions.staff[tier - 1] }
@@ -753,7 +803,8 @@ private struct HireTierRow: View {
 
     var body: some View {
         HireRowLayout(tier: tier, name: staffName(tier), isUnlocked: isUnlocked, unlockHint: unlockHint,
-                      lines: lines, cost: def.coinCost, coins: store.stall.coins, onHire: hire)
+                      lines: lines, cost: def.coinCost, coins: store.stall.coins,
+                      onHire: { onRequestHire(def.coinCost, hire) })
     }
 
     private var lines: [HireLine] {
@@ -813,11 +864,13 @@ private struct HireFarmWorkerRow: View {
     let isUnlocked: Bool
     let unlockHint: String
     var cashierHint: String? = nil
+    let onRequestHire: (Double, @escaping () -> Void) -> Void
     let onHire: () -> Void
 
     var body: some View {
         HireRowLayout(tier: tier, name: staffName(tier), isUnlocked: isUnlocked, unlockHint: unlockHint,
-                      lines: lines, cost: def.coinCost, coins: store.stall.coins, onHire: hire)
+                      lines: lines, cost: def.coinCost, coins: store.stall.coins,
+                      onHire: { onRequestHire(def.coinCost, hire) })
     }
 
     private var lines: [HireLine] {

@@ -61,6 +61,13 @@ public struct RenewalDialog: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(String(format: String(localized: "dot.renewal.rating.accessibility"),
                                            ratingText, targetText))
+                if store.canAffordRenewal,
+                   let warning = store.paydayWarning(forPurchaseCost: store.renewalFee) {
+                    Text(PaydayWarningText.line(for: warning))
+                        .dotText(.caption, color: DotPalette.redDark)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 coinButton
                 if isAdAvailable { adButton }
                 Button(action: onClose) {

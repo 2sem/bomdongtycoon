@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import GameCore
+import GameUI
 
 /// Confirm-then-purchase for a dish's padlock on the counter, same shape as `ExpandWarehouseConfirmation`.
 /// `DotWorldScene` decides the toast/shake cases and only posts `.requestUnlockDish` when the
@@ -38,8 +39,10 @@ struct UnlockDishConfirmation: ViewModifier {
 
     private var message: String {
         guard let menu = pendingMenu, UpgradeDefinitions.menu.indices.contains(menu) else { return "" }
-        return String(format: String(localized: "dish.unlock.message"),
-                      CoinFormat.string(UpgradeDefinitions.menu[menu].coinCost), dishName)
+        let cost = UpgradeDefinitions.menu[menu].coinCost
+        let base = String(format: String(localized: "dish.unlock.message"),
+                          CoinFormat.string(cost), dishName)
+        return PaydayWarningText.appending(to: base, warning: store.paydayWarning(forPurchaseCost: cost))
     }
 
     private func confirm() {

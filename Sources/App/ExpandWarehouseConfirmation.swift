@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import GameCore
+import GameUI
 
 /// Confirm-then-purchase for the warehouse crate, same shape as `AddFarmPlotConfirmation`.
 /// `DotWorldScene` only posts `.requestExpandWarehouse`; the alert lives here because SwiftUI
@@ -47,8 +48,9 @@ struct ExpandWarehouseConfirmation: ViewModifier {
 
     private var message: String {
         guard let next, let current = pendingCapacity else { return "" }
-        return String(format: String(localized: "warehouse.expand.message"),
-                      CoinFormat.string(next.cost), current, next.capacity)
+        let base = String(format: String(localized: "warehouse.expand.message"),
+                          CoinFormat.string(next.cost), current, next.capacity)
+        return PaydayWarningText.appending(to: base, warning: store.paydayWarning(forPurchaseCost: next.cost))
     }
 
     private func confirm() {

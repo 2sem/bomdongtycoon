@@ -199,3 +199,66 @@ public struct WeatherChip: View {
         .accessibilityElement(children: .ignore)
     }
 }
+
+/// HUD chip shown during the last ~60 s before payday: total payroll and countdown, tinted red
+/// when current coins cannot cover payroll.
+public struct PaydayChip: View {
+    @EnvironmentObject var store: GameStore
+
+    public init() {}
+
+    public var body: some View {
+        if store.isPaydayApproaching {
+            let payroll = store.dailyPayroll
+            let seconds = max(0, Int(store.secondsUntilPayday.rounded(.up)))
+            let clock = String(format: "%d:%02d", seconds / 60, seconds % 60)
+            let isShort = store.stall.coins < payroll
+            let amountText = CoinFormat.string(payroll)
+            let label = String(format: String(localized: "dot.payday.chip"), amountText, clock)
+            let accessibility = isShort
+                ? String(format: String(localized: "dot.payday.chip.short.accessibility"), amountText, seconds)
+                : String(format: String(localized: "dot.payday.chip.accessibility"), amountText, seconds)
+
+            HStack(spacing: 4) {
+                DotImage("dot_ui_coin", scale: 1)
+                Text(label)
+                    .dotText(.caption, color: DotPalette.paper, shadow: isShort)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .modifier(PaydayChipPanel(isShort: isShort))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibility)
+        }
+    }
+}
+
+private struct PaydayChipPanel: ViewModifier {
+    let isShort: Bool
+    private let padding = EdgeInsets(top: 8, leading: 10, bottom: 8, trailing: 10)
+
+    func body(content: Content) -> some View {
+        if isShort {
+            content
+                .padding(padding)
+                .background(DotPalette.redDark)
+                .overlay { Rectangle().strokeBorder(DotPalette.ink, lineWidth: DotTheme.px) }
+        } else {
+            content.dotPanel(.dark, padding: padding)
+        }
+    }
+}
+
+/// Shared copy for payday strike warnings in purchase confirmations and dialogs.
+public enum PaydayWarningText {
+    public static func line(for warning: WageSystem.PaydayWarning) -> String {
+        let seconds = max(1, Int(warning.secondsRemaining.rounded(.up)))
+        return String(format: String(localized: "dot.payday.warning"), seconds, warning.strikeCount)
+    }
+
+    public static func appending(to message: String, warning: WageSystem.PaydayWarning?) -> String {
+        guard let warning else { return message }
+        return "\(message)\n\n\(line(for: warning))"
+    }
+}
