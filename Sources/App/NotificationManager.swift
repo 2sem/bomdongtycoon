@@ -1,5 +1,6 @@
 import Foundation
 import UserNotifications
+import GameCore
 
 enum NotificationManager {
 
@@ -38,22 +39,32 @@ enum NotificationManager {
         requestLock.unlock()
     }
 
-    static func scheduleStallFullNotification(afterHours hours: Double = 2) {
-        let content = UNMutableNotificationContent()
-        content.title = "봄동 가게"
-        content.body = "가게가 꽉 찼어요! 봄동이 기다리고 있어요 🥬"
-        content.sound = .default
+    /// Replaces pending local notifications with state-based triggers (at most `NotificationPlanner.maxPendingRequests`).
+    static func scheduleBackgroundNotifications(_ plans: [ScheduledNotification]) {
+        let center = UNUserNotificationCenter.current()
+        center.removeAllPendingNotificationRequests()
 
-        let trigger = UNTimeIntervalNotificationTrigger(
-            timeInterval: hours * 3600,
-            repeats: false
-        )
-        let request = UNNotificationRequest(
-            identifier: "bomdong.stall.full",
-            content: content,
-            trigger: trigger
-        )
-        UNUserNotificationCenter.current().add(request)
+        for plan in plans.prefix(NotificationPlanner.maxPendingRequests) {
+            let content = UNMutableNotificationContent()
+            content.title = String(localized: String.LocalizationValue(plan.titleKey))
+            content.body = String(localized: String.LocalizationValue(plan.bodyKey))
+            content.sound = .default
+
+            let trigger: UNNotificationTrigger
+            switch plan.trigger {
+            case .timeInterval(let seconds):
+                trigger = UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
+            case .dateComponents(let components):
+                trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+            }
+
+            let request = UNNotificationRequest(
+                identifier: plan.identifier,
+                content: content,
+                trigger: trigger
+            )
+            center.add(request)
+        }
     }
 
     static func cancelAll() {

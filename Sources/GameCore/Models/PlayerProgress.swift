@@ -40,6 +40,10 @@ public struct PlayerProgress: Codable {
     /// `totalPlaySeconds` at which the renovation rush / the flyer part-timer's shift ends; nil when none.
     public var rushEndsAtPlaySeconds: TimeInterval? = nil
     public var partTimerEndsAtPlaySeconds: TimeInterval? = nil
+    /// Active play sessions (cold launch + returns from background).
+    public var sessionCount: Int = 0
+    /// App version (`CFBundleShortVersionString`) for which a review prompt was last requested.
+    public var lastReviewPromptVersion: String? = nil
 
     public init() {}
 
@@ -82,5 +86,7 @@ public struct PlayerProgress: Codable {
         lastRenewalPlaySeconds = c.decodeOrNil(TimeInterval.self, forKey: .lastRenewalPlaySeconds)
         rushEndsAtPlaySeconds = c.decodeOrNil(TimeInterval.self, forKey: .rushEndsAtPlaySeconds)
         partTimerEndsAtPlaySeconds = c.decodeOrNil(TimeInterval.self, forKey: .partTimerEndsAtPlaySeconds)
+        sessionCount = max(0, c.decodeOrDefault(.sessionCount, d.sessionCount))
+        lastReviewPromptVersion = c.decodeOrNil(String.self, forKey: .lastReviewPromptVersion)
     }
 }

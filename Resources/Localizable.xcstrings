@@ -1738,6 +1738,74 @@
         }
       }
     },
+    "dot.notif.newMissions.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New daily missions are ready! Open your shop to claim rewards."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오늘의 새 미션이 도착했어요! 가게를 열어보세요."
+          }
+        }
+      }
+    },
+    "dot.notif.newMissions.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daily Missions"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오늘의 미션"
+          }
+        }
+      }
+    },
+    "dot.notif.offlineCap.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Storage is full — offline earnings have hit the cap."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "창고가 가득 찼어요 — 더 이상 쌓이지 않아요"
+          }
+        }
+      }
+    },
+    "dot.notif.offlineCap.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bomdong Shop"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "봄동 가게"
+          }
+        }
+      }
+    },
     "dot.offline.double" : {
       "extractionState" : "stale",
       "localizations" : {

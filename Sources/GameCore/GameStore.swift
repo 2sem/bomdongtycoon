@@ -124,7 +124,7 @@ public final class GameStore: ObservableObject {
     private static let exhaustedEnergy:        Double = 1e-6
 
     // MARK: - Offline constants
-    static let maxOfflineHours: Double = 8
+    public static let maxOfflineHours: Double = 8
     /// Offline earnings rate relative to real-time: keeps progression rewarding but not trivial.
     static let offlineEfficiency: Double = 0.25
 
@@ -2033,6 +2033,8 @@ public final class GameStore: ObservableObject {
         next.totalFevers            = old.totalFevers
         next.totalTipsCollected     = old.totalTipsCollected
         next.totalWagesPaid         = old.totalWagesPaid
+        next.sessionCount           = old.sessionCount
+        next.lastReviewPromptVersion = old.lastReviewPromptVersion
         // The play clock is kept, so the new shop starts mid-day: no wages for the days already behind it.
         next.lastWageDay            = DayCycle.dayIndex(playSeconds: old.totalPlaySeconds)
         // Changed on purpose.
@@ -2083,6 +2085,39 @@ public final class GameStore: ObservableObject {
         progress.shopName = name.trimmingCharacters(in: .whitespaces).isEmpty ? "봄동 가게" : name
         progress.isShopNameSet = true
         save()
+    }
+
+    public func recordSessionStart() {
+        progress.sessionCount += 1
+        save()
+    }
+
+    /// Returns true and records `appVersion` in `progress.lastReviewPromptVersion` when the peak and gates allow prompting.
+    @discardableResult
+    public func consumeReviewPromptIfEligible(
+        for peak: ReviewPromptPeak,
+        appVersion: String,
+        suppressSystemPrompts: Bool = false
+    ) -> Bool {
+        guard ReviewPromptPolicy.shouldPrompt(
+            peak: peak,
+            progress: progress,
+            appVersion: appVersion,
+            suppressSystemPrompts: suppressSystemPrompts
+        ) else { return false }
+        progress.lastReviewPromptVersion = appVersion
+        save()
+        return true
+    }
+
+    public func plannedNotifications(at date: Date? = nil) -> [ScheduledNotification] {
+        NotificationPlanner.plan(
+            progress: progress,
+            missionState: missionState,
+            offlineEarningsPending: offlineEarnings > 0,
+            now: date ?? now(),
+            calendar: calendar
+        )
     }
 
     public func recordBackground() {

@@ -1,4 +1,5 @@
 import SwiftUI
+import StoreKit
 import GameCore
 import GameUI
 
@@ -27,7 +28,9 @@ struct GameRootView: View {
     @State private var flyerFullGate = CooldownGate(interval: 8)
     @AppStorage(FirstRunHint.flyerUseKey) private var flyerUses = 0
     @State private var didShowFlyerHint = false
+    @State private var pendingReviewPeak: ReviewPromptPeak?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.requestReview) private var requestReview
 
     var body: some View {
         stageWithStateObservers
@@ -60,9 +63,19 @@ struct GameRootView: View {
             .onReceive(NotificationCenter.default.publisher(for: .locationTransitionDidFinish)) { note in
                 guard let tier = note.userInfo?["tier"] as? Int else { return }
                 showLocationToast(forTier: tier)
+                triggerReview(for: .firstRelocation(locationTier: tier))
             }
             .onReceive(NotificationCenter.default.publisher(for: .newSpringDidFinish)) { _ in
                 showNewSpringToast()
+                triggerReview(for: .firstNewSpring(prestigeCount: store.progress.prestigeCount))
+            }
+            .onChange(of: store.isDailyBonusClaimed) { old, claimed in
+                guard !old, claimed, !isIntroOverlayUp else { return }
+                let day = DayCycle.dayIndex(playSeconds: store.progress.totalPlaySeconds)
+                triggerReview(for: .dailyMissionBonus(dayIndex: day))
+            }
+            .onChange(of: canRequestReviewNow) { _, ready in
+                if ready { flushPendingReviewIfReady() }
             }
     }
 
@@ -245,6 +258,34 @@ struct GameRootView: View {
     private var isStorefrontHeld: Bool {
         showUpgrades || showStaff || showStats || showPrestige || showMissions || isAlertUp
             || showBoostOffer || showGiftOffer || showFeverOffer || showRenewalOffer || showPartTimerOffer
+    }
+
+    private var canRequestReviewNow: Bool {
+        !isStorefrontHeld && !isIntroOverlayUp && store.offlineEarnings == 0
+    }
+
+    private func triggerReview(for peak: ReviewPromptPeak) {
+        guard !DotDebug.suppressesSystemPrompts else { return }
+        pendingReviewPeak = peak
+        if canRequestReviewNow {
+            flushPendingReviewIfReady()
+        }
+    }
+
+    private func flushPendingReviewIfReady() {
+        guard pendingReviewPeak != nil, canRequestReviewNow else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard let peak = pendingReviewPeak, canRequestReviewNow else { return }
+            pendingReviewPeak = nil
+            let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+            guard store.consumeReviewPromptIfEligible(
+                for: peak,
+                appVersion: version,
+                suppressSystemPrompts: DotDebug.suppressesSystemPrompts
+            ) else { return }
+            requestReview()
+        }
     }
 
     // MARK: Rewarded offers
