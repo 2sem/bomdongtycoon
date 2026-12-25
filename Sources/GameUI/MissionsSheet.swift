@@ -42,7 +42,7 @@ public struct MissionsSheet: View {
     private func claim(_ mission: Mission, multiplier: Double) {
         guard store.claimMission(id: mission.id, multiplier: multiplier) != nil else { return }
         play(.missionDone)
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        DotHaptics.success()
     }
 
     private func claimWithAd(_ mission: Mission) {
@@ -52,7 +52,7 @@ public struct MissionsSheet: View {
     private func claimBonus(multiplier: Double) {
         guard store.claimDailyBonus(multiplier: multiplier) != nil else { return }
         play(.missionDone)
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        DotHaptics.success()
     }
 }
 

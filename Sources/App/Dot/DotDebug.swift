@@ -27,7 +27,7 @@ import GameCore
 ///   -dotRating N        start with the rating set to N (1.0-5.0), on a seeded, autoplayed or plain launch
 ///   -dotDemo            tap a ripe plot, an empty plot and a dish in turn
 ///   -dotPhase morning|noon|dusk|night   freeze the time of day
-///   -dotSheet upgrades|staff|hire|missions|stats|prestige|tutorial|name|offline   open that screen at launch
+///   -dotSheet upgrades|staff|hire|missions|stats|settings|prestige|tutorial|name|offline   open that screen at launch
 enum DotDebug {
     static var dayProgress: Double? {
         #if DEBUG

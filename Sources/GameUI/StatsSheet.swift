@@ -1,12 +1,10 @@
 import SwiftUI
 import GameCore
 
-/// "기록": this run, lifetime totals and, after a first spring, the legacy. Read-only, plus the sound switch.
+/// "기록": this run, lifetime totals and, after a first spring, the legacy. Read-only.
 public struct StatsSheet: View {
     @EnvironmentObject var store: GameStore
     @Binding public var isPresented: Bool
-    /// Same key as `DotSound.enabledKey` in the app target.
-    @AppStorage("settings.soundEnabled") private var isSoundOn = true
 
     public init(isPresented: Binding<Bool>) {
         self._isPresented = isPresented
@@ -23,7 +21,6 @@ public struct StatsSheet: View {
                 runSection
                 lifetimeSection
                 if hasLegacy { legacySection }
-                settingsSection
             }
         }
     }
@@ -76,25 +73,6 @@ public struct StatsSheet: View {
         group(String(localized: "stats.section.legacy")) {
             row("stats.prestigeCount", Self.count(progress.prestigeCount))
             row("stats.fastestRun", progress.fastestRunSeconds.map(Self.durationText) ?? Self.dash)
-        }
-    }
-
-    private var settingsSection: some View {
-        group(String(localized: "dot.settings.title")) {
-            Button { isSoundOn.toggle() } label: {
-                HStack(spacing: 8) {
-                    DotImage(isSoundOn ? "dot_ui_sound_on" : "dot_ui_sound_off", scale: 2)
-                    Text(String(localized: "dot.settings.sound")).dotText(.body)
-                    Spacer(minLength: 0)
-                    Text(isSoundOn ? String(localized: "dot.settings.on") : String(localized: "dot.settings.off"))
-                        .dotText(.bold, color: isSoundOn ? DotPalette.leafDark : DotPalette.redDark)
-                }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityValue(isSoundOn ? String(localized: "dot.settings.on") : String(localized: "dot.settings.off"))
-            .accessibilityAddTraits(.isToggle)
         }
     }
 

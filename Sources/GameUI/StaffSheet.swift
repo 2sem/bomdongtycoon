@@ -217,7 +217,7 @@ public struct StaffSheet: View {
 
     private func fire(_ worker: WorkerItem) {
         guard let target = target(of: worker), store.fireWorker(target) else { return play(.error) }
-        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        DotHaptics.warning()
         play(.tap)
         AccessibilityNotification.Announcement(
             String(format: String(localized: "dot.fire.done"), staffName(worker.tier))).post()
@@ -703,7 +703,7 @@ private struct WorkerRow: View {
         Menu {
             ForEach(options, id: \.0) { option, available in
                 Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    DotHaptics.light()
                     onReassign(option)
                 } label: {
                     if worker.assignment == option {
@@ -817,7 +817,7 @@ private struct HireTierRow: View {
     }
 
     private func hire() {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        DotHaptics.light()
         guard let result = store.hireWorker(tier: tier) else { return play(.error) }
         play(.purchase)
         onHired(result)
@@ -887,7 +887,7 @@ private struct HireFarmWorkerRow: View {
     }
 
     private func hire() {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        DotHaptics.light()
         let before = store.stall.coins
         onHire()
         play(store.stall.coins < before ? .purchase : .error)

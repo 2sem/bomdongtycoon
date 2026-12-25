@@ -54,7 +54,9 @@ struct BomDongTycoonApp: App {
     }
 
     private func handleScenePhaseChange(to phase: ScenePhase) {
-        store.isAppActive = phase == .active
+        let isActive = phase == .active
+        store.isAppActive = isActive
+        DotSound.shared.setAppActive(isActive)
         switch phase {
         case .active:
             NotificationManager.cancelAll()

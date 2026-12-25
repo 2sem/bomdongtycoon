@@ -52,7 +52,7 @@ struct UnlockDishConfirmation: ViewModifier {
         guard case .available = MenuUnlockSystem.status(for: store.stall, menuIndex: menu) else { return }
         store.purchaseUpgrade(.menu)
         guard store.stall.menuTier >= menu else { return }
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        DotHaptics.success()
         DotSound.shared.play(.purchase)
     }
 }
