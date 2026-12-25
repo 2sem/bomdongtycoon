@@ -62,9 +62,11 @@ struct BomDongTycoonApp: App {
                 print("[App] cold start → pending until splash done")
                 isLaunched = true
                 pendingOfflineCalc = true
+                store.recordSessionStart()
             } else if isFromBackground {
                 print("[App] bg→fg → calculateOfflineEarnings")
                 isFromBackground = false
+                store.recordSessionStart()
                 if store.progress.isShopNameSet { NotificationManager.requestPermissionIfUndetermined() }
                 store.calculateOfflineEarnings()
                 showAppOpenIfPlayable()
@@ -75,7 +77,7 @@ struct BomDongTycoonApp: App {
             print("[App] → background, recordBackground")
             isFromBackground = true
             store.recordBackground()
-            NotificationManager.scheduleStallFullNotification()
+            NotificationManager.scheduleBackgroundNotifications(store.plannedNotifications())
         case .inactive:
             break
         @unknown default:

@@ -167,7 +167,7 @@ final class TolerantSaveDecodingTests: XCTestCase {
             "prestigeCount", "totalPlaySeconds", "runBaselinePlaySeconds", "runBaselineEarned",
             "runBaselineServed", "runBaselineFailed", "bestRating", "hasSeenPrestigeIntro",
             "totalGourmetServed", "totalGoldenHarvested", "totalFevers", "totalTipsCollected",
-            "totalWagesPaid", "lastWageDay"])
+            "totalWagesPaid", "lastWageDay", "sessionCount"])
         XCTAssertEqual(Set(try json(FarmState()).keys), ["plots"])
         XCTAssertEqual(Set(try json(FarmPlot()).keys), ["growth", "isPlanted", "workerType", "workerEnergy", "workerResting", "workerLevel", "workerExp", "isGolden"])
     }

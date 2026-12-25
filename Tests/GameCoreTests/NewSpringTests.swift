@@ -254,7 +254,7 @@ final class NewSpringTests: XCTestCase {
             "fastestRunSeconds", "runBaselinePlaySeconds", "runBaselineEarned", "runBaselineServed",
             "runBaselineFailed", "lastActiveDate",
             "totalGourmetServed", "totalGoldenHarvested", "totalFevers", "totalTipsCollected",
-            "totalWagesPaid", "lastWageDay"]
+            "totalWagesPaid", "lastWageDay", "sessionCount", "lastReviewPromptVersion"]
         let progressReset: Set<String> = ["earningRate", "rating", "lastRenewalPlaySeconds",
                                            "rushEndsAtPlaySeconds", "partTimerEndsAtPlaySeconds"]
 
@@ -426,7 +426,7 @@ final class NewSpringTests: XCTestCase {
             "runBaselinePlaySeconds", "runBaselineEarned", "runBaselineServed", "runBaselineFailed",
             "bestRating", "fastestRunSeconds", "hasSeenPrestigeIntro",
             "totalGourmetServed", "totalGoldenHarvested", "totalFevers", "totalTipsCollected",
-            "totalWagesPaid", "lastWageDay"]
+            "totalWagesPaid", "lastWageDay", "sessionCount"]
         XCTAssertTrue(Set(object.keys).isSubset(of: previous), "\(Set(object.keys).subtracting(previous))")
 
         let back = try JSONDecoder().decode(PlayerProgress.self, from: data)

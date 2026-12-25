@@ -219,7 +219,7 @@ final class SaveResilienceTests: XCTestCase {
             "prestigeCount", "totalPlaySeconds", "runBaselinePlaySeconds", "runBaselineEarned",
             "runBaselineServed", "runBaselineFailed", "bestRating", "hasSeenPrestigeIntro",
             "totalGourmetServed", "totalGoldenHarvested", "totalFevers", "totalTipsCollected",
-            "totalWagesPaid", "lastWageDay"])
+            "totalWagesPaid", "lastWageDay", "sessionCount"])
         XCTAssertEqual(try keys(FarmState()), ["plots"])
         XCTAssertEqual(try keys(FarmPlot()), ["growth", "isPlanted", "workerType", "workerEnergy", "workerResting", "workerLevel", "workerExp", "isGolden"])
         XCTAssertEqual(try keys(StallState()), [
