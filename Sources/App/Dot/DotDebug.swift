@@ -285,6 +285,10 @@ enum DotDebug {
         if wantsFeverReady, Date().timeIntervalSince(launchTime) > 6, !store.isFeverActive, !store.isFeverReady {
             for _ in 0..<10 { store.recordServed(waitTime: 0) }
         }
+        if arguments.contains("-dotMissionsClaimed"), !store.isDailyBonusClaimed {
+            let streak = value(after: "-dotStreak").flatMap(Int.init) ?? 3
+            store.debugClaimAllMissions(streakDays: streak)
+        }
         if arguments.contains("-dotMissionsDone"), !store.isDailyBonusReady, !store.isDailyBonusClaimed {
             store.debugCompleteAllMissions()
         }

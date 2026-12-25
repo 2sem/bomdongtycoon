@@ -1004,14 +1004,46 @@ public final class GameStore: ObservableObject {
     // MARK: - Missions
 
     public var missions: [Mission] { missionState.missions }
+    public var extraMission: Mission? { missionState.extraMission }
 
     public var unclaimedCompletedMissionCount: Int {
-        missionState.missions.filter { $0.isComplete && !$0.isClaimed }.count + (missionState.isBonusReady ? 1 : 0)
+        let extraReady = (missionState.extraMission?.isComplete == true
+                          && missionState.extraMission?.isClaimed == false) ? 1 : 0
+        return missionState.missions.filter { $0.isComplete && !$0.isClaimed }.count
+            + (missionState.isBonusReady ? 1 : 0)
+            + extraReady
     }
 
     public var isDailyBonusReady: Bool { missionState.isBonusReady }
     public var dailyBonusReward: Double { missionState.bonusReward }
     public var isDailyBonusClaimed: Bool { missionState.isBonusClaimed }
+
+    /// Consecutive days the daily bonus has been claimed.
+    public var missionStreakCount: Int { missionState.streakCount }
+
+    /// 1-based position (1...7) on the 7-day streak ladder for today's daily bonus.
+    public var currentMissionStreakDay: Int {
+        let raw = missionState.isBonusClaimed ? max(missionState.streakCount, 1) : missionState.streakCount + 1
+        return min(raw, MissionSystem.maxStreakDays)
+    }
+
+    public var dailyBonusStreakMultiplier: Double {
+        MissionSystem.streakMultiplier(forDay: currentMissionStreakDay)
+    }
+
+    /// True once today's daily bonus is claimed and today's optional extra mission has not yet been unlocked.
+    public var canShowExtraMissionOffer: Bool {
+        missionState.isBonusClaimed && missionState.extraMission == nil
+    }
+
+    public func extraMissionCooldownRemaining(at date: Date? = nil) -> TimeInterval {
+        guard let availableAt = missionState.extraMissionAvailableAt else { return 0 }
+        return max(0, availableAt.timeIntervalSince(date ?? now()))
+    }
+
+    public var isExtraMissionFreeReady: Bool {
+        canShowExtraMissionOffer && extraMissionCooldownRemaining() <= 0
+    }
 
     /// Pays "오늘의 미션 완료" once, when every mission of the day is complete.
     @discardableResult
@@ -1019,6 +1051,15 @@ public final class GameStore: ObservableObject {
         guard missionState.isBonusReady else { return nil }
         let reward = missionState.bonusReward * multiplier
         missionState.isBonusClaimed = true
+        if missionState.lastBonusClaimedDayKey != missionState.dayKey {
+            let continued = MissionSystem.isConsecutiveDay(
+                previous: missionState.lastBonusClaimedDayKey,
+                current: missionState.dayKey,
+                calendar: calendar)
+            missionState.streakCount = continued ? missionState.streakCount + 1 : 1
+            missionState.lastBonusClaimedDayKey = missionState.dayKey
+        }
+        missionState.extraMissionAvailableAt = now().addingTimeInterval(MissionSystem.extraMissionCooldown)
         stall.coins += reward
         progress.totalEarned += reward
         save()
@@ -1026,34 +1067,88 @@ public final class GameStore: ObservableObject {
         return reward
     }
 
+    /// Unlocks today's optional extra mission after the daily bonus is claimed.
+    /// Free once the cooldown expires; `viaAd: true` unlocks immediately.
+    @discardableResult
+    public func unlockExtraMission(viaAd: Bool = false) -> Mission? {
+        guard missionState.isBonusClaimed, missionState.extraMission == nil else { return nil }
+        if !viaAd && extraMissionCooldownRemaining() > 0 { return nil }
+        let isFirstDay = missionState.firstDayKey != 0 && missionState.dayKey == missionState.firstDayKey
+        let extra = MissionSystem.rollExtra(
+            dayKey: missionState.dayKey,
+            excluding: Set(missionState.missions.map(\.kind)),
+            stallTier: stall.stallTier,
+            earningRate: progress.earningRate,
+            rating: progress.rating,
+            bestSalePrice: EarningsSystem.salePrice(for: stall, menuIndex: stall.menuTier,
+                                                    prestigeCount: progress.prestigeCount),
+            allowFever: !isFirstDay)
+        missionState.extraMission = extra
+        missionState.extraMissionAvailableAt = nil
+        save()
+        return extra
+    }
+
     /// Pays the reward fixed at roll time, once. nil when unknown, incomplete or already claimed.
     @discardableResult
     public func claimMission(id: String, multiplier: Double = 1) -> Double? {
-        guard let index = missionState.missions.firstIndex(where: { $0.id == id }),
-              missionState.missions[index].isComplete,
-              !missionState.missions[index].isClaimed else { return nil }
-        let kind = missionState.missions[index].kind
-        let reward = missionState.missions[index].reward * multiplier
-        missionState.missions[index].isClaimed = true
-        stall.coins += reward
-        progress.totalEarned += reward
-        save()
-        onAnalyticsEvent?(.missionClaim(kind: kind))
-        return reward
+        if let index = missionState.missions.firstIndex(where: { $0.id == id }) {
+            guard missionState.missions[index].isComplete,
+                  !missionState.missions[index].isClaimed else { return nil }
+            let kind = missionState.missions[index].kind
+            let reward = missionState.missions[index].reward * multiplier
+            missionState.missions[index].isClaimed = true
+            stall.coins += reward
+            progress.totalEarned += reward
+            save()
+            onAnalyticsEvent?(.missionClaim(kind: kind))
+            return reward
+        }
+        if var extra = missionState.extraMission, extra.id == id {
+            guard extra.isComplete, !extra.isClaimed else { return nil }
+            let reward = extra.reward * multiplier
+            extra.isClaimed = true
+            missionState.extraMission = extra
+            stall.coins += reward
+            progress.totalEarned += reward
+            save()
+            onAnalyticsEvent?(.missionClaim(kind: extra.kind))
+            return reward
+        }
+        return nil
     }
 
     private func advanceMissions(_ kind: MissionKind, by amount: Int = 1) {
-        guard amount > 0,
-              let index = missionState.missions.firstIndex(where: { $0.kind == kind }),
-              !missionState.missions[index].isClaimed else { return }
-        let mission = missionState.missions[index]
-        missionState.missions[index].progress = min(mission.target, mission.progress + amount)
+        guard amount > 0 else { return }
+        if let index = missionState.missions.firstIndex(where: { $0.kind == kind }),
+           !missionState.missions[index].isClaimed {
+            let mission = missionState.missions[index]
+            missionState.missions[index].progress = min(mission.target, mission.progress + amount)
+        }
+        if var extra = missionState.extraMission, extra.kind == kind, !extra.isClaimed {
+            extra.progress = min(extra.target, extra.progress + amount)
+            missionState.extraMission = extra
+        }
     }
 
     #if DEBUG
     /// QA only (`-dotMissionsDone`): marks every mission of the day complete.
     public func debugCompleteAllMissions() {
         for i in missionState.missions.indices { missionState.missions[i].progress = missionState.missions[i].target }
+    }
+
+    /// QA only (`-dotMissionsClaimed`): marks today's missions + daily bonus claimed with a given streak.
+    public func debugClaimAllMissions(streakDays: Int = 3) {
+        for i in missionState.missions.indices {
+            missionState.missions[i].progress = missionState.missions[i].target
+            missionState.missions[i].isClaimed = true
+        }
+        let clamped = min(max(streakDays, 1), MissionSystem.maxStreakDays)
+        missionState.bonusReward = MissionState.defaultBonus(for: missionState.missions, streakDay: clamped)
+        missionState.isBonusClaimed = true
+        missionState.streakCount = clamped
+        missionState.lastBonusClaimedDayKey = missionState.dayKey
+        missionState.extraMissionAvailableAt = now().addingTimeInterval(MissionSystem.extraMissionCooldown)
     }
 
     /// QA only (`-dotGift`): puts a crate in the yard now.
@@ -1076,11 +1171,44 @@ public final class GameStore: ObservableObject {
     private func refreshMissionsIfNeeded() {
         let key = MissionSystem.dayKey(for: now(), calendar: calendar)
         guard key != missionState.dayKey || missionState.missions.isEmpty else { return }
-        missionState = MissionState(dayKey: key, missions: MissionSystem.roll(
+        let previous = missionState
+        let firstDay: Int
+        if previous.firstDayKey > 0 {
+            firstDay = previous.firstDayKey
+        } else if previous.dayKey > 0 {
+            firstDay = previous.dayKey
+        } else {
+            firstDay = key
+        }
+        let isFirstDay = (key == firstDay)
+
+        let carriedStreak: Int
+        if previous.lastBonusClaimedDayKey == key {
+            carriedStreak = previous.streakCount
+        } else if MissionSystem.isConsecutiveDay(previous: previous.lastBonusClaimedDayKey,
+                                                 current: key, calendar: calendar) {
+            carriedStreak = previous.streakCount
+        } else {
+            carriedStreak = 0
+        }
+        let todayStreakDay = min(carriedStreak + 1, MissionSystem.maxStreakDays)
+        let rolled = MissionSystem.roll(
             dayKey: key, stallTier: stall.stallTier,
             earningRate: progress.earningRate, rating: progress.rating,
             bestSalePrice: EarningsSystem.salePrice(for: stall, menuIndex: stall.menuTier,
-                                                    prestigeCount: progress.prestigeCount)))
+                                                    prestigeCount: progress.prestigeCount),
+            allowFever: !isFirstDay)
+        let bonus = MissionState.defaultBonus(for: rolled, streakDay: todayStreakDay)
+        missionState = MissionState(
+            dayKey: key,
+            missions: rolled,
+            bonusReward: bonus,
+            isBonusClaimed: false,
+            firstDayKey: firstDay,
+            extraMission: nil,
+            extraMissionAvailableAt: nil,
+            streakCount: carriedStreak,
+            lastBonusClaimedDayKey: carriedStreak > 0 ? previous.lastBonusClaimedDayKey : 0)
         saveMissionsIfChanged()
     }
 

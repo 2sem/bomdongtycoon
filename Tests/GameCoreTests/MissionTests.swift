@@ -65,14 +65,34 @@ final class MissionTests: DotWorldTestCase {
     }
 
     func test_targets_scaleWithStallTier() {
-        for (tier, expected) in [(0, 20), (1, 40), (2, 80)] {
+        for (tier, expected) in [(0, 100), (1, 150), (2, 250)] {
             XCTAssertEqual(MissionSystem.target(for: .serveCustomers, stallTier: tier, earningRate: 0), expected)
         }
-        XCTAssertEqual(MissionSystem.target(for: .harvest, stallTier: 1, earningRate: 0), 30)
-        XCTAssertEqual(MissionSystem.target(for: .cookDishes, stallTier: 2, earningRate: 0), 60)
+        XCTAssertEqual(MissionSystem.target(for: .harvest, stallTier: 0, earningRate: 0), 90)
+        XCTAssertEqual(MissionSystem.target(for: .harvest, stallTier: 1, earningRate: 0), 140)
+        XCTAssertEqual(MissionSystem.target(for: .cookDishes, stallTier: 0, earningRate: 0), 90)
+        XCTAssertEqual(MissionSystem.target(for: .cookDishes, stallTier: 2, earningRate: 0), 220)
         XCTAssertEqual(MissionSystem.target(for: .triggerFever, stallTier: 2, earningRate: 0), 3)
-        XCTAssertEqual(MissionSystem.target(for: .serveGourmets, stallTier: 0, earningRate: 0), 1)
-        XCTAssertEqual(MissionSystem.target(for: .serveCustomers, stallTier: 9, earningRate: 0), 80)
+        XCTAssertEqual(MissionSystem.target(for: .serveGourmets, stallTier: 0, earningRate: 0), 3)
+        XCTAssertEqual(MissionSystem.target(for: .serveCustomers, stallTier: 9, earningRate: 0), 250)
+    }
+
+    func test_day1_defersTriggerFever_andDay2AllowsIt() {
+        for day in 1...60 {
+            let rolled = MissionSystem.roll(dayKey: 20260100 + day, stallTier: 0, earningRate: 0,
+                                            rating: 2.5, allowFever: false)
+            XCTAssertEqual(rolled.count, 3)
+            XCTAssertFalse(rolled.contains { $0.kind == .triggerFever })
+        }
+        XCTAssertEqual(store.missionState.firstDayKey, store.missionState.dayKey)
+        XCTAssertFalse(store.missions.contains { $0.kind == .triggerFever })
+
+        let offeredDay2 = (1...60).contains { day in
+            MissionSystem.roll(dayKey: 20260100 + day, stallTier: 0, earningRate: 0,
+                               rating: 2.5, allowFever: true)
+                .contains { $0.kind == .triggerFever }
+        }
+        XCTAssertTrue(offeredDay2)
     }
 
     func test_earnTarget_is240SecondsOfIncome_withBaseFloor_andCleanNumber() {
@@ -269,6 +289,106 @@ final class MissionTests: DotWorldTestCase {
         XCTAssertTrue(store.startNewRun())
         XCTAssertEqual(store.missions, before)
         XCTAssertEqual(store.claimMission(id: before[0].id), 321)
+    }
+
+    // MARK: Extra mission
+
+    func test_extraMission_unlocksViaAd_tracksProgress_andClearsNextDay() {
+        forceMissions([.serveCustomers, .harvest, .cookDishes], target: 1, reward: 200)
+        XCTAssertFalse(store.canShowExtraMissionOffer)
+        XCTAssertNil(store.unlockExtraMission(viaAd: true))
+
+        store.debugCompleteAllMissions()
+        XCTAssertEqual(store.claimDailyBonus(), 400)
+        XCTAssertTrue(store.canShowExtraMissionOffer)
+        XCTAssertFalse(store.isExtraMissionFreeReady)
+        XCTAssertEqual(store.extraMissionCooldownRemaining(), MissionSystem.extraMissionCooldown, accuracy: 1)
+        XCTAssertNil(store.unlockExtraMission(viaAd: false), "cooldown still active")
+
+        guard let extra = store.unlockExtraMission(viaAd: true) else {
+            return XCTFail("expected extra mission")
+        }
+        XCTAssertFalse(Set(store.missions.map(\.kind)).contains(extra.kind), "distinct from today's 3")
+        XCTAssertFalse(store.canShowExtraMissionOffer)
+        XCTAssertNil(store.unlockExtraMission(viaAd: true), "only one extra mission per day")
+
+        // Replace extra mission with a known kind to test progress + claim.
+        var state = store.missionState
+        state.extraMission = Mission(id: "20261114-extra-earnCoins", kind: .earnCoins, target: 30, reward: 250)
+        store.testReplaceMissions(state)
+        store.stall.menuStock[0] = 2
+        _ = store.sellItem(menuIndex: 0)
+        XCTAssertEqual(store.extraMission?.progress, 30)
+        XCTAssertTrue(store.extraMission?.isComplete == true)
+        XCTAssertEqual(store.claimMission(id: "20261114-extra-earnCoins"), 250)
+        XCTAssertNil(store.claimMission(id: "20261114-extra-earnCoins"))
+
+        clock.date = DotWorldTestSupport.date(2026, 11, 15)
+        store.tick(deltaTime: 1)
+        XCTAssertNil(store.extraMission)
+    }
+
+    func test_extraMission_unlocksFreeAfterCooldown() {
+        forceMissions([.serveCustomers, .harvest, .cookDishes], target: 1, reward: 200)
+        store.debugCompleteAllMissions()
+        _ = store.claimDailyBonus()
+        XCTAssertFalse(store.isExtraMissionFreeReady)
+
+        clock.date = clock.date.addingTimeInterval(MissionSystem.extraMissionCooldown)
+        XCTAssertTrue(store.isExtraMissionFreeReady)
+        XCTAssertNotNil(store.unlockExtraMission(viaAd: false))
+    }
+
+    // MARK: 7-day streak
+
+    func test_isConsecutiveDay_handlesMonthAndYearBoundaries() {
+        let cal = DotWorldTestSupport.calendar()
+        XCTAssertTrue(MissionSystem.isConsecutiveDay(previous: 20261114, current: 20261115, calendar: cal))
+        XCTAssertTrue(MissionSystem.isConsecutiveDay(previous: 20260131, current: 20260201, calendar: cal))
+        XCTAssertTrue(MissionSystem.isConsecutiveDay(previous: 20261231, current: 20270101, calendar: cal))
+        XCTAssertFalse(MissionSystem.isConsecutiveDay(previous: 20261114, current: 20261116, calendar: cal))
+        XCTAssertFalse(MissionSystem.isConsecutiveDay(previous: 20261114, current: 20261114, calendar: cal))
+        XCTAssertFalse(MissionSystem.isConsecutiveDay(previous: 0, current: 20261114, calendar: cal))
+    }
+
+    func test_streak_scalesDailyBonusAcrossSevenDays_andResetsWhenMissed() {
+        for dayOffset in 0..<8 {
+            clock.date = DotWorldTestSupport.date(2026, 11, 14 + dayOffset)
+            store.tick(deltaTime: 1)
+            let expectedStreakDay = min(dayOffset + 1, 7)
+            let expectedMult = MissionSystem.streakMultiplier(forDay: expectedStreakDay)
+            XCTAssertEqual(store.currentMissionStreakDay, expectedStreakDay)
+            XCTAssertEqual(store.dailyBonusStreakMultiplier, expectedMult)
+            let singleReward = store.missions.map(\.reward).max() ?? 0
+            XCTAssertEqual(store.dailyBonusReward, (singleReward * MissionSystem.dailyBonusMultiplier * expectedMult).rounded())
+
+            store.debugCompleteAllMissions()
+            XCTAssertNotNil(store.claimDailyBonus())
+            XCTAssertEqual(store.missionStreakCount, dayOffset + 1)
+        }
+        // Day 8 stays capped at day 7's 2.5x multiplier.
+        XCTAssertEqual(store.dailyBonusStreakMultiplier, 2.5)
+
+        // Skip a day (jump from Nov 21 to Nov 23): streak resets to day 1.
+        clock.date = DotWorldTestSupport.date(2026, 11, 23)
+        store.tick(deltaTime: 1)
+        XCTAssertEqual(store.missionStreakCount, 0)
+        XCTAssertEqual(store.currentMissionStreakDay, 1)
+        XCTAssertEqual(store.dailyBonusStreakMultiplier, 1.0)
+    }
+
+    func test_missionState_tolerantDecoding_defaultsNewFields_andDropsCorruptExtra() throws {
+        let legacy = #"{"dayKey":20261114,"missions":[{"id":"a","kind":"harvest","target":15,"progress":2,"reward":120}],"bonusReward":240,"isBonusClaimed":true}"#
+        let state = try JSONDecoder().decode(MissionState.self, from: Data(legacy.utf8))
+        XCTAssertEqual(state.firstDayKey, 0)
+        XCTAssertNil(state.extraMission)
+        XCTAssertNil(state.extraMissionAvailableAt)
+        XCTAssertEqual(state.streakCount, 0)
+        XCTAssertEqual(state.lastBonusClaimedDayKey, 0)
+
+        let corruptExtra = #"{"dayKey":20261114,"missions":[],"extraMission":{"id":"bad","kind":"nope","target":1}}"#
+        let state2 = try JSONDecoder().decode(MissionState.self, from: Data(corruptExtra.utf8))
+        XCTAssertNil(state2.extraMission)
     }
 }
 

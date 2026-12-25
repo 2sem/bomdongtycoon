@@ -27,9 +27,29 @@ public struct MissionsSheet: View {
                     BonusRow(reward: store.dailyBonusReward, isReady: store.isDailyBonusReady,
                              isClaimed: store.isDailyBonusClaimed,
                              done: store.missions.filter(\.isComplete).count, total: store.missions.count,
+                             streakMultiplier: store.dailyBonusStreakMultiplier,
                              isAdReady: ads.isReady(.mission),
                              onClaim: { claimBonus(multiplier: 1) },
                              onClaimDoubled: { ads.watch(.mission) { claimBonus(multiplier: 2) } })
+                }
+                if let extra = store.extraMission {
+                    MissionRow(mission: extra,
+                               blockedReason: MissionSystem.blockedReason(kind: extra.kind, rating: store.progress.rating),
+                               badge: String(localized: "dot.mission.extra.badge"),
+                               isAdReady: ads.isReady(.mission),
+                               onClaim: { claim(extra, multiplier: 1) },
+                               onClaimDoubled: { claimWithAd(extra) })
+                } else if store.canShowExtraMissionOffer {
+                    ExtraMissionOfferRow(
+                        cooldownRemaining: { store.extraMissionCooldownRemaining(at: $0) },
+                        isAdReady: ads.isReady(.mission),
+                        onUnlockFree: { unlockExtra(viaAd: false) },
+                        onUnlockAd: { ads.watch(.mission) { unlockExtra(viaAd: true) } })
+                }
+                if !store.missions.isEmpty {
+                    StreakCard(streakCount: store.missionStreakCount,
+                               currentStreakDay: store.currentMissionStreakDay,
+                               isBonusClaimed: store.isDailyBonusClaimed)
                 }
                 MissionCountdown()
                     .frame(maxWidth: .infinity)
@@ -54,6 +74,12 @@ public struct MissionsSheet: View {
         play(.missionDone)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
+
+    private func unlockExtra(viaAd: Bool) {
+        guard store.unlockExtraMission(viaAd: viaAd) != nil else { return }
+        play(.tap)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
 }
 
 // MARK: - Row
@@ -61,6 +87,7 @@ public struct MissionsSheet: View {
 private struct MissionRow: View {
     let mission: Mission
     var blockedReason: MissionBlock?
+    var badge: String? = nil
     let isAdReady: Bool
     let onClaim: () -> Void
     let onClaimDoubled: () -> Void
@@ -72,7 +99,17 @@ private struct MissionRow: View {
         HStack(alignment: .center, spacing: 10) {
             DotImage(Self.icon(mission.kind), scale: 2)
             VStack(alignment: .leading, spacing: 4) {
-                Text(Self.title(mission)).dotText(.bold).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 4) {
+                    if let badge {
+                        Text(badge)
+                            .dotText(.caption, color: DotPalette.ink)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(DotPalette.leafLight)
+                            .overlay { Rectangle().strokeBorder(DotPalette.ink, lineWidth: 1) }
+                    }
+                    Text(Self.title(mission)).dotText(.bold).fixedSize(horizontal: false, vertical: true)
+                }
                 HStack(spacing: 6) {
                     DotProgressBar(value: Double(mission.progress) / Double(max(mission.target, 1)),
                                    tint: isReady || mission.isClaimed ? .gold : .leaf)
@@ -165,13 +202,14 @@ private struct MissionRow: View {
 
 // MARK: - Daily bonus
 
-/// The fourth row: finish all of today's missions for twice a single reward.
+/// The fourth row: finish all of today's missions for twice a single reward (scaled by streak).
 private struct BonusRow: View {
     let reward: Double
     let isReady: Bool
     let isClaimed: Bool
     let done: Int
     let total: Int
+    let streakMultiplier: Double
     let isAdReady: Bool
     let onClaim: () -> Void
     let onClaimDoubled: () -> Void
@@ -189,6 +227,15 @@ private struct BonusRow: View {
                 HStack(spacing: 4) {
                     DotImage("dot_ui_coin", scale: 1)
                     Text(CoinFormat.string(reward)).dotText(.bold, color: DotPalette.goldDark)
+                    if streakMultiplier > 1 {
+                        Text(String(format: String(localized: "dot.mission.bonus.streak"),
+                                    StreakCard.multText(streakMultiplier)))
+                            .dotText(.caption, color: DotPalette.ink)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(DotPalette.goldLight)
+                            .overlay { Rectangle().strokeBorder(DotPalette.ink, lineWidth: 1) }
+                    }
                 }
             }
             ClaimSlot(isAdReady: isAdReady) {
@@ -204,6 +251,134 @@ private struct BonusRow: View {
         .dotPanel(.light, padding: EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10))
         .opacity(isClaimed ? 0.6 : 1)
         .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Extra mission offer
+
+/// Shown after today's daily bonus is claimed: unlock one bonus mission via ad now or free after cooldown.
+private struct ExtraMissionOfferRow: View {
+    let cooldownRemaining: (Date) -> TimeInterval
+    let isAdReady: Bool
+    let onUnlockFree: () -> Void
+    let onUnlockAd: () -> Void
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let remaining = cooldownRemaining(context.date)
+            let isFree = remaining <= 0
+            HStack(alignment: .center, spacing: 10) {
+                DotImage("dot_ui_star", scale: 2)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(String(localized: "dot.mission.extra.title")).dotText(.bold)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if isFree {
+                        Text(String(localized: "dot.mission.extra.ready"))
+                            .dotText(.caption, color: DotPalette.leafDark)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text(String(format: String(localized: "dot.mission.extra.wait"),
+                                    Self.cooldownText(remaining)))
+                            .dotText(.caption, color: DotPalette.textSecondary)
+                            .monospacedDigit()
+                    }
+                }
+                Spacer(minLength: 4)
+                if isFree {
+                    Button(action: onUnlockFree) {
+                        Text(String(localized: "dot.mission.extra.start")).frame(minWidth: 44)
+                    }
+                    .buttonStyle(.dot)
+                } else {
+                    Button(action: onUnlockAd) {
+                        if isAdReady {
+                            DotAdLabel(text: String(localized: "dot.mission.extra.ad"))
+                        } else {
+                            Text(String(localized: "dot.ad.loading")).font(.dot(.caption))
+                        }
+                    }
+                    .buttonStyle(.dotCompact)
+                    .disabled(!isAdReady)
+                    .accessibilityLabel(DotAdText.accessibility(String(localized: "dot.mission.extra.ad.accessibility")))
+                }
+            }
+            .dotPanel(.light, padding: EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10))
+        }
+    }
+
+    static func cooldownText(_ seconds: TimeInterval) -> String {
+        let total = max(1, Int(ceil(seconds)))
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+// MARK: - 7-day streak
+
+private struct StreakCard: View {
+    let streakCount: Int
+    let currentStreakDay: Int
+    let isBonusClaimed: Bool
+
+    private var completedDays: Int { min(streakCount, MissionSystem.maxStreakDays) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                DotImage("dot_ui_star", scale: 1)
+                Text(String(localized: "dot.mission.streak.title")).dotText(.bold)
+                Spacer()
+                Text(String(format: String(localized: "dot.mission.streak.count"),
+                            completedDays, MissionSystem.maxStreakDays))
+                    .dotText(.caption, color: DotPalette.goldDark)
+            }
+            HStack(spacing: 4) {
+                ForEach(1...MissionSystem.maxStreakDays, id: \.self) { day in
+                    dayCell(day)
+                }
+            }
+            Text(footerText)
+                .dotText(.caption, color: DotPalette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .dotPanel(.light, padding: EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func dayCell(_ day: Int) -> some View {
+        let mult = MissionSystem.streakMultiplier(forDay: day)
+        let isDone = day <= completedDays
+        let isToday = !isBonusClaimed && day == currentStreakDay
+        let fill: Color = isDone ? DotPalette.gold : (isToday ? DotPalette.leafPale : DotPalette.paper)
+        let border: Color = isToday ? DotPalette.leafDark : DotPalette.ink
+        return VStack(spacing: 2) {
+            Text("\(day)")
+                .dotText(.caption, color: isDone ? DotPalette.ink : (isToday ? DotPalette.leafDeep : DotPalette.textSecondary))
+            Text(Self.multText(mult))
+                .dotText(.caption, color: isDone ? DotPalette.ink : (day == MissionSystem.maxStreakDays ? DotPalette.goldDark : DotPalette.textSecondary))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
+        .background(fill)
+        .overlay { Rectangle().strokeBorder(border, lineWidth: DotTheme.px) }
+    }
+
+    private var footerText: String {
+        if isBonusClaimed {
+            if streakCount >= MissionSystem.maxStreakDays {
+                return String(localized: "dot.mission.streak.max")
+            }
+            let nextMult = MissionSystem.streakMultiplier(forDay: streakCount + 1)
+            return String(format: String(localized: "dot.mission.streak.tomorrow"), Self.multText(nextMult))
+        }
+        let todayMult = MissionSystem.streakMultiplier(forDay: currentStreakDay)
+        return String(format: String(localized: "dot.mission.streak.today"),
+                      currentStreakDay, Self.multText(todayMult))
+    }
+
+    static func multText(_ mult: Double) -> String {
+        mult == mult.rounded() ? "x\(Int(mult))" : String(format: "x%.1f", mult)
     }
 }
 
