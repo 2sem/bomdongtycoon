@@ -4,6 +4,7 @@ import GameCore
 public struct TutorialOverlay: View {
     @EnvironmentObject var store: GameStore
     @State private var step = 0
+    @State private var appearedAt: Date?
 
     private struct Page {
         let sprites: [String]
@@ -54,13 +55,21 @@ public struct TutorialOverlay: View {
                     .fixedSize(horizontal: false, vertical: true)
                 pageDots
                 Button {
-                    if isLast { store.markFirstLaunchComplete() } else { step += 1 }
+                    if isLast {
+                        let elapsed = appearedAt.map { Int(Date().timeIntervalSince($0).rounded()) } ?? 0
+                        store.markFirstLaunchComplete(durationSeconds: max(0, elapsed))
+                    } else {
+                        step += 1
+                    }
                 } label: {
                     Text(isLast ? String(localized: "dot.start") : String(localized: "tutorial.next"))
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.dot)
             }
+        }
+        .onAppear {
+            if appearedAt == nil { appearedAt = Date() }
         }
     }
 

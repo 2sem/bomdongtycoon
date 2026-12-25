@@ -5,11 +5,15 @@ import FirebaseMessaging
 
 @main
 struct BomDongTycoonApp: App {
-    @StateObject private var store = GameStore(defaults: DotDebug.storeDefaults, now: DotDebug.clock)
+    @StateObject private var store: GameStore
     @StateObject private var adManager = SwiftUIAdManager()
 
     init() {
         FirebaseApp.configure()
+        GameAnalytics.configure()
+        let store = GameStore(defaults: DotDebug.storeDefaults, now: DotDebug.clock)
+        store.onAnalyticsEvent = GameAnalytics.log
+        _store = StateObject(wrappedValue: store)
     }
     @Environment(\.scenePhase) private var scenePhase
     @State private var isSplashDone = false
