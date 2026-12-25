@@ -61,7 +61,8 @@ struct AddFarmPlotConfirmation: ViewModifier {
 
     private var message: String {
         guard let cost, let count = pendingPlotCount else { return "" }
-        return String(format: String(localized: "dot.plot.message"), Self.formatted(cost), count, count + 1)
+        let base = String(format: String(localized: "dot.plot.message"), Self.formatted(cost), count, count + 1)
+        return PaydayWarningText.appending(to: base, warning: store.paydayWarning(forPurchaseCost: cost))
     }
 
     private func confirm() {

@@ -25,6 +25,7 @@ public final class GameStore: ObservableObject {
         public let paid: Double
         public let paidCount: Int
         public let unpaidCount: Int
+        public let shortfall: Double
     }
     private var paydayCount = 0
     /// The latest level-ups, for the HUD toast and sound.
@@ -483,12 +484,14 @@ public final class GameStore: ObservableObject {
         while progress.lastWageDay < today {
             progress.lastWageDay += 1
             let day = WageSystem.settle(stall: &stall, farm: &farm)
-            total.paid += day.paid; total.paidCount += day.paidCount; total.unpaidCount += day.unpaidCount
+            total.paid += day.paid; total.paidCount += day.paidCount
+            total.unpaidCount += day.unpaidCount; total.shortfall += day.shortfall
         }
         guard total.paidCount + total.unpaidCount > 0 else { return }
         progress.totalWagesPaid += total.paid
         paydayCount += 1
-        payday = Payday(id: paydayCount, paid: total.paid, paidCount: total.paidCount, unpaidCount: total.unpaidCount)
+        payday = Payday(id: paydayCount, paid: total.paid, paidCount: total.paidCount,
+                        unpaidCount: total.unpaidCount, shortfall: total.shortfall)
         save()
         if total.unpaidCount > 0 {
             onAnalyticsEvent?(.paydayStrike(unpaidCount: total.unpaidCount))
@@ -500,6 +503,23 @@ public final class GameStore: ObservableObject {
 
     /// Play seconds until the next payday.
     public var secondsUntilPayday: Double { DayCycle.secondsUntilNextDay(playSeconds: progress.totalPlaySeconds) }
+
+    /// True during the final `WageSystem.warningWindowSeconds` before payday when wages are owed.
+    public var isPaydayApproaching: Bool {
+        dailyPayroll > 0 && secondsUntilPayday <= WageSystem.warningWindowSeconds
+    }
+
+    /// Non-nil when a purchase of `cost` (plus any hired worker's `addedWage`) risks a strike at
+    /// the upcoming payday.
+    public func paydayWarning(forPurchaseCost cost: Double, addedWage: Double = 0) -> WageSystem.PaydayWarning? {
+        WageSystem.paydayWarning(
+            stall: stall,
+            farm: farm,
+            cost: cost,
+            addedWage: addedWage,
+            secondsUntilPayday: secondsUntilPayday
+        )
+    }
 
     private func advanceGoldenAges(deltaTime: Double) {
         for i in farm.plots.indices {

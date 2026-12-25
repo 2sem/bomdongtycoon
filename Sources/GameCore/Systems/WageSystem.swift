@@ -39,10 +39,69 @@ public enum WageSystem {
         stall.staffCount + stall.farmerCount + stall.veteranAlbaCount
     }
 
+    /// Last ~60 s before payday: when the HUD chip appears and purchase strike warnings activate.
+    public static let warningWindowSeconds: Double = 60
+
     public struct Settlement: Equatable {
         public var paid: Double = 0
         public var paidCount = 0
         public var unpaidCount = 0
+        /// Coins short of paying everyone at settlement; 0 when no one struck.
+        public var shortfall: Double = 0
+    }
+
+    public struct PaydayWarning: Equatable {
+        public let secondsRemaining: Double
+        public let payroll: Double
+        public let shortfall: Double
+        public let strikeCount: Int
+
+        public init(secondsRemaining: Double, payroll: Double, shortfall: Double, strikeCount: Int) {
+            self.secondsRemaining = secondsRemaining
+            self.payroll = payroll
+            self.shortfall = shortfall
+            self.strikeCount = strikeCount
+        }
+    }
+
+    /// Non-nil when payday is within `warningWindowSeconds` and spending `cost` (plus any newly
+    /// hired worker's `addedWage`) would leave fewer coins than payroll, causing strikes.
+    /// Simulates `settle`'s exact pay order so `strikeCount` matches who would actually strike.
+    public static func paydayWarning(
+        stall: StallState,
+        farm: FarmState,
+        cost: Double,
+        addedWage: Double = 0,
+        secondsUntilPayday: Double
+    ) -> PaydayWarning? {
+        guard secondsUntilPayday <= warningWindowSeconds else { return nil }
+        var wages = slots(stall: stall, farm: farm).map { slot -> Double in
+            let (tier, level) = tierAndLevel(of: slot, stall: stall, farm: farm)
+            return wage(forTier: tier, level: level)
+        }
+        if addedWage > 0 { wages.append(addedWage) }
+        let totalPayroll = wages.reduce(0, +)
+        guard totalPayroll > 0 else { return nil }
+
+        let postCoins = max(0, stall.coins - cost)
+        guard postCoins < totalPayroll else { return nil }
+
+        var remaining = postCoins
+        var strikes = 0
+        for wage in wages {
+            if remaining >= wage {
+                remaining -= wage
+            } else {
+                strikes += 1
+            }
+        }
+        guard strikes > 0 else { return nil }
+        return PaydayWarning(
+            secondsRemaining: max(0, secondsUntilPayday),
+            payroll: totalPayroll,
+            shortfall: totalPayroll - postCoins,
+            strikeCount: strikes
+        )
     }
 
     private enum Slot {
@@ -55,10 +114,13 @@ public enum WageSystem {
     /// after a full rest. Coins never go below 0 and nothing is owed afterwards.
     @discardableResult
     public static func settle(stall: inout StallState, farm: inout FarmState) -> Settlement {
+        let startingCoins = stall.coins
+        var totalOwed: Double = 0
         var result = Settlement()
         for slot in slots(stall: stall, farm: farm) {
             let (tier, level) = tierAndLevel(of: slot, stall: stall, farm: farm)
             let wage = wage(forTier: tier, level: level)
+            totalOwed += wage
             if stall.coins >= wage {
                 stall.coins -= wage
                 result.paid += wage
@@ -67,6 +129,9 @@ public enum WageSystem {
                 strike(slot, stall: &stall, farm: &farm)
                 result.unpaidCount += 1
             }
+        }
+        if result.unpaidCount > 0 {
+            result.shortfall = max(0, totalOwed - startingCoins)
         }
         return result
     }

@@ -429,7 +429,13 @@ struct GameRootView: View {
         showToast(paid, announcement: paid)
         DotSound.shared.play(payday.paid > 0 ? .coin : .error)
         guard payday.unpaidCount > 0 else { return }
-        let unpaid = String(format: String(localized: "dot.payday.unpaid"), payday.unpaidCount)
+        let unpaid: String
+        if payday.shortfall > 0 {
+            unpaid = String(format: String(localized: "dot.payday.unpaid.shortfall"),
+                            CoinFormat.string(payday.shortfall), payday.unpaidCount)
+        } else {
+            unpaid = String(format: String(localized: "dot.payday.unpaid"), payday.unpaidCount)
+        }
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(2.7))
             showToast(unpaid, announcement: unpaid)

@@ -7,9 +7,16 @@ public struct UpgradeSheet: View {
     @Binding public var isPresented: Bool
     @State private var pendingLocationTier: Int?
     @State private var pendingWarehouseCapacity: Int?
+    @State private var pendingWarningUpgrade: PendingWarningUpgrade?
     @State private var showPrestige = false
     @State private var showStats = false
     @Environment(\.dotPlaySound) private var play
+
+    private struct PendingWarningUpgrade {
+        let type: UpgradeType
+        let name: String
+        let cost: Double
+    }
 
     public init(isPresented: Binding<Bool>) {
         self._isPresented = isPresented
@@ -74,6 +81,19 @@ public struct UpgradeSheet: View {
         } message: {
             Text(alertMessage)
         }
+        .alert(
+            String(localized: "dot.payday.confirm.title"),
+            isPresented: Binding(
+                get: { pendingWarningUpgrade != nil },
+                set: { if !$0 { pendingWarningUpgrade = nil } }
+            ),
+            presenting: pendingWarningUpgrade
+        ) { pending in
+            Button(String(localized: "dot.payday.confirm.buy")) { executePurchase(pending.type) }
+            Button(String(localized: "취소"), role: .cancel) {}
+        } message: { pending in
+            Text(paydayConfirmMessage(for: pending))
+        }
     }
 
     @ViewBuilder
@@ -93,7 +113,10 @@ public struct UpgradeSheet: View {
                 isOwned: index < currentTier,
                 isNext: index == currentTier,
                 canAfford: coins >= definitions[index].coinCost,
-                onPurchase: { purchase(type) }
+                onPurchase: {
+                    purchase(type, name: DotContent.loc(definitions[index].name),
+                             cost: definitions[index].coinCost)
+                }
             )
         }
     }
@@ -123,16 +146,36 @@ public struct UpgradeSheet: View {
                     isOwned: unlocked && cost == nil,
                     isNext: cost != nil,
                     canAfford: cost.map { stall.coins >= $0 } ?? false,
-                    onPurchase: { purchase(.recipe(menuIndex: index)) })
+                    onPurchase: {
+                        purchase(.recipe(menuIndex: index),
+                                 name: DotContent.loc(UpgradeDefinitions.menu[index].name),
+                                 cost: cost ?? 0)
+                    })
             }
         }
     }
 
+    /// Gates immediate upgrades with a confirmation alert only when payday is near and the spend
+    /// would leave too little for payroll.
+    private func purchase(_ type: UpgradeType, name: String, cost: Double) {
+        if store.paydayWarning(forPurchaseCost: cost) != nil {
+            pendingWarningUpgrade = PendingWarningUpgrade(type: type, name: name, cost: cost)
+            return
+        }
+        executePurchase(type)
+    }
+
     /// Plays the cue only when the purchase actually went through.
-    private func purchase(_ type: UpgradeType) {
+    private func executePurchase(_ type: UpgradeType) {
         let before = store.stall.coins
         store.purchaseUpgrade(type)
         play(store.stall.coins < before ? .purchase : .error)
+    }
+
+    private func paydayConfirmMessage(for pending: PendingWarningUpgrade) -> String {
+        let base = String(format: String(localized: "dot.payday.confirm.message"),
+                          pending.name, Self.formatted(pending.cost))
+        return PaydayWarningText.appending(to: base, warning: store.paydayWarning(forPurchaseCost: pending.cost))
     }
 
     // MARK: Location
@@ -181,8 +224,9 @@ public struct UpgradeSheet: View {
 
     private var alertMessage: String {
         guard let def = pendingLocation else { return "" }
-        return String(format: String(localized: "dot.location.alert.message"),
-                      Self.formatted(def.coinCost), Int(def.saleMultiplier))
+        let base = String(format: String(localized: "dot.location.alert.message"),
+                          Self.formatted(def.coinCost), Int(def.saleMultiplier))
+        return PaydayWarningText.appending(to: base, warning: store.paydayWarning(forPurchaseCost: def.coinCost))
     }
 
     private func confirmLocationMove() {
@@ -322,7 +366,9 @@ public struct UpgradeSheet: View {
                 isOwned: false,
                 isNext: unlocked,
                 canAfford: unlocked && stall.coins >= cost,
-                onPurchase: { purchase(.renovation) })
+                onPurchase: {
+                    purchase(.renovation, name: String(localized: "dot.renovation.title"), cost: cost)
+                })
             if !unlocked {
                 DotFootnote(DotContent.loc(UpgradeDefinitions.location[2].lockedReason ?? ""))
             }
@@ -332,8 +378,9 @@ public struct UpgradeSheet: View {
     private var warehouseAlertMessage: String {
         guard let capacity = pendingWarehouseCapacity,
               let next = WarehouseSystem.nextExpansion(current: capacity) else { return "" }
-        return String(format: String(localized: "dot.warehouse.alert.message"),
-                      Self.formatted(next.cost), capacity, next.capacity)
+        let base = String(format: String(localized: "dot.warehouse.alert.message"),
+                          Self.formatted(next.cost), capacity, next.capacity)
+        return PaydayWarningText.appending(to: base, warning: store.paydayWarning(forPurchaseCost: next.cost))
     }
 
     private func confirmWarehouseExpansion() {
