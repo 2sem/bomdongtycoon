@@ -1942,6 +1942,118 @@
         }
       }
     },
+    "dot.payday.chip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "-%1$@ · %2$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "-%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "dot.payday.chip.accessibility" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Payday in %2$d seconds, %1$@ coins due"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "월급날까지 %2$d초, 급여 %1$@ 코인"
+          }
+        }
+      }
+    },
+    "dot.payday.chip.short.accessibility" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Payday in %2$d seconds, %1$@ coins due, not enough coins"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "월급날까지 %2$d초, 급여 %1$@ 코인, 코인 부족"
+          }
+        }
+      }
+    },
+    "dot.payday.confirm.buy" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buy anyway"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "그래도 구매"
+          }
+        }
+      }
+    },
+    "dot.payday.confirm.hire" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hire anyway"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "그래도 고용"
+          }
+        }
+      }
+    },
+    "dot.payday.confirm.message" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (%2$@ coins)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (%2$@ 코인)"
+          }
+        }
+      }
+    },
+    "dot.payday.confirm.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Payday is coming up"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "월급날이 코앞이에요"
+          }
+        }
+      }
+    },
     "dot.payday.paid" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1972,6 +2084,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "코인이 부족해 %d명이 파업했어요. 푹 쉬면 돌아와요"
+          }
+        }
+      }
+    },
+    "dot.payday.unpaid.shortfall" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Short %1$@ coins: %2$d on strike until rested"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 코인이 부족해 %2$d명이 파업했어요. 푹 쉬면 돌아와요"
+          }
+        }
+      }
+    },
+    "dot.payday.warning" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Payday in %1$ds · %2$d staff may go on strike"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "월급날까지 %1$d초 · 직원 %2$d명이 파업할 수 있어요"
           }
         }
       }

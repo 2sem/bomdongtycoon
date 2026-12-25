@@ -122,6 +122,18 @@ enum DotDebug {
         #endif
     }
 
+    /// Seeded, autoplayed, demo, or ad-mocked QA runs must not emit analytics events.
+    static var suppressesAnalytics: Bool {
+        #if DEBUG
+        return arguments.contains("-dotSeed")
+            || wantsAutoplay
+            || arguments.contains("-dotDemo")
+            || arguments.contains("-dotAdsGrant")
+        #else
+        return false
+        #endif
+    }
+
     #if DEBUG
     private static let arguments = ProcessInfo.processInfo.arguments
     private static func value(after flag: String) -> String? {
@@ -195,11 +207,16 @@ enum DotDebug {
         // What a few sessions of play leave behind, so income-scaled rewards and ad offers read true.
         progress.earningRate = late ? 180 : (early ? 0 : 40)
         progress.totalPlaySeconds = late ? 7_200 : (early ? 150 : 1_800)
+        if let secondsLeft = value(after: "-dotPayday").flatMap(Double.init) {
+            let clamped = max(1, min(DayCycle.loopSeconds - 1, secondsLeft))
+            progress.totalPlaySeconds = DayCycle.loopSeconds * 8 - clamped
+        }
         progress.lastWageDay = DayCycle.dayIndex(playSeconds: progress.totalPlaySeconds)
         store.progress = progress
 
         var stall = StallState()
         stall.coins = late ? 400_000 : (early ? 60_000 : 25_000)
+        if let coins = value(after: "-dotCoins").flatMap(Double.init) { stall.coins = max(0, coins) }
         stall.menuTier = late ? 2 : 1
         stall.stallTier = late ? 2 : 1
         stall.locationTier = late ? 2 : (early ? 0 : 1)

@@ -41,6 +41,7 @@ public struct HUDView: View {
             }
             HStack(alignment: .top, spacing: 6) {
                 ShopStatusStrip()
+                PaydayChip().fixedSize()
                 WeatherChip().fixedSize()
                 RushChip()
             }

@@ -25,6 +25,7 @@ public final class GameStore: ObservableObject {
         public let paid: Double
         public let paidCount: Int
         public let unpaidCount: Int
+        public let shortfall: Double
     }
     private var paydayCount = 0
     /// The latest level-ups, for the HUD toast and sound.
@@ -55,6 +56,11 @@ public final class GameStore: ObservableObject {
     /// False while the scene is inactive or backgrounded; set from `scenePhase`. Only gates
     /// `progress.totalPlaySeconds`: the scene's own update loop already stops off-screen.
     public var isAppActive = true
+
+    /// Optional sink for fixed, non-PII gameplay funnel events. Wired by the app target to Firebase Analytics.
+    public var onAnalyticsEvent: ((AnalyticsEvent) -> Void)?
+
+    private var currentPlaySeconds: Int { Int(progress.totalPlaySeconds) }
 
     /// A gift dialog is open: the crate must not leave while the player decides or an ad plays.
     /// While held, the crate's payout is frozen at the amount the dialog shows.
@@ -478,13 +484,18 @@ public final class GameStore: ObservableObject {
         while progress.lastWageDay < today {
             progress.lastWageDay += 1
             let day = WageSystem.settle(stall: &stall, farm: &farm)
-            total.paid += day.paid; total.paidCount += day.paidCount; total.unpaidCount += day.unpaidCount
+            total.paid += day.paid; total.paidCount += day.paidCount
+            total.unpaidCount += day.unpaidCount; total.shortfall += day.shortfall
         }
         guard total.paidCount + total.unpaidCount > 0 else { return }
         progress.totalWagesPaid += total.paid
         paydayCount += 1
-        payday = Payday(id: paydayCount, paid: total.paid, paidCount: total.paidCount, unpaidCount: total.unpaidCount)
+        payday = Payday(id: paydayCount, paid: total.paid, paidCount: total.paidCount,
+                        unpaidCount: total.unpaidCount, shortfall: total.shortfall)
         save()
+        if total.unpaidCount > 0 {
+            onAnalyticsEvent?(.paydayStrike(unpaidCount: total.unpaidCount))
+        }
     }
 
     /// What the next payday will cost with today's staff.
@@ -492,6 +503,23 @@ public final class GameStore: ObservableObject {
 
     /// Play seconds until the next payday.
     public var secondsUntilPayday: Double { DayCycle.secondsUntilNextDay(playSeconds: progress.totalPlaySeconds) }
+
+    /// True during the final `WageSystem.warningWindowSeconds` before payday when wages are owed.
+    public var isPaydayApproaching: Bool {
+        dailyPayroll > 0 && secondsUntilPayday <= WageSystem.warningWindowSeconds
+    }
+
+    /// Non-nil when a purchase of `cost` (plus any hired worker's `addedWage`) risks a strike at
+    /// the upcoming payday.
+    public func paydayWarning(forPurchaseCost cost: Double, addedWage: Double = 0) -> WageSystem.PaydayWarning? {
+        WageSystem.paydayWarning(
+            stall: stall,
+            farm: farm,
+            cost: cost,
+            addedWage: addedWage,
+            secondsUntilPayday: secondsUntilPayday
+        )
+    }
 
     private func advanceGoldenAges(deltaTime: Double) {
         for i in farm.plots.indices {
@@ -994,6 +1022,7 @@ public final class GameStore: ObservableObject {
         stall.coins += reward
         progress.totalEarned += reward
         save()
+        onAnalyticsEvent?(.dailyBonus(kind: multiplier > 1 ? "ad_x2" : "standard"))
         return reward
     }
 
@@ -1003,11 +1032,13 @@ public final class GameStore: ObservableObject {
         guard let index = missionState.missions.firstIndex(where: { $0.id == id }),
               missionState.missions[index].isComplete,
               !missionState.missions[index].isClaimed else { return nil }
+        let kind = missionState.missions[index].kind
         let reward = missionState.missions[index].reward * multiplier
         missionState.missions[index].isClaimed = true
         stall.coins += reward
         progress.totalEarned += reward
         save()
+        onAnalyticsEvent?(.missionClaim(kind: kind))
         return reward
     }
 
@@ -1068,7 +1099,9 @@ public final class GameStore: ObservableObject {
               stall.coins >= cost else { return }
         stall.coins -= cost
         stall.warehouseCapacity += WarehouseSystem.expansionStep
+        let tier = max(1, (stall.warehouseCapacity - WarehouseSystem.legacyBaseCapacity) / WarehouseSystem.expansionStep)
         save()
+        onAnalyticsEvent?(.purchaseUpgrade(type: .warehouse, tier: tier, playSeconds: currentPlaySeconds))
     }
 
     // MARK: - Manual cook
@@ -1392,6 +1425,7 @@ public final class GameStore: ObservableObject {
         pushIdle(energy: 1.0, for: 4)
         let placement = autoPlace(tier: 4)
         save()
+        onAnalyticsEvent?(.purchaseUpgrade(type: .staff, tier: 4, playSeconds: currentPlaySeconds))
         return HireResult(tier: 4, placement: placement)
     }
 
@@ -1404,6 +1438,7 @@ public final class GameStore: ObservableObject {
         pushIdle(energy: 1.0, for: 5)
         let placement = autoPlace(tier: 5)
         save()
+        onAnalyticsEvent?(.purchaseUpgrade(type: .staff, tier: 5, playSeconds: currentPlaySeconds))
         return HireResult(tier: 5, placement: placement)
     }
 
@@ -1567,6 +1602,7 @@ public final class GameStore: ObservableObject {
         stall.staffTier = max(stall.staffTier, tier)
         let placement = autoPlace(tier: tier)
         save()
+        onAnalyticsEvent?(.purchaseUpgrade(type: .staff, tier: tier, playSeconds: currentPlaySeconds))
         return HireResult(tier: tier, placement: placement)
     }
 
@@ -1843,6 +1879,9 @@ public final class GameStore: ObservableObject {
             // The new dish starts with a few portions, so the first customers who ask for it are served.
             let maxStock = EarningsSystem.maxStock(for: stall)
             stall.menuStock[stall.menuTier] = min(maxStock, stall.menuStock[stall.menuTier] + Self.newDishStartingStock)
+            save()
+            onAnalyticsEvent?(.purchaseUpgrade(type: .menu, tier: stall.menuTier, playSeconds: currentPlaySeconds))
+            return
 
         case .stall:
             let nextTier = stall.stallTier + 1
@@ -1851,12 +1890,18 @@ public final class GameStore: ObservableObject {
             guard stall.coins >= cost else { return }
             stall.coins -= cost
             stall.stallTier += 1
+            save()
+            onAnalyticsEvent?(.purchaseUpgrade(type: .stall, tier: stall.stallTier, playSeconds: currentPlaySeconds))
+            return
 
         case .farm:
             guard let cost = FarmSystem.costForNextPlot(currentCount: farm.plots.count) else { return }
             guard stall.coins >= cost else { return }
             stall.coins -= cost
             farm.plots.append(FarmPlot())
+            save()
+            onAnalyticsEvent?(.purchaseUpgrade(type: .farm, tier: farm.plots.count, playSeconds: currentPlaySeconds))
+            return
 
         case .location:
             let nextTier = stall.locationTier + 1
@@ -1867,6 +1912,8 @@ public final class GameStore: ObservableObject {
             stall.coins -= next.coinCost
             stall.locationTier = nextTier
             save()
+            onAnalyticsEvent?(.purchaseUpgrade(type: .location, tier: nextTier, playSeconds: currentPlaySeconds))
+            onAnalyticsEvent?(.relocate(tier: nextTier, playSeconds: currentPlaySeconds))
             return
 
         case .warehouse:
@@ -1878,15 +1925,18 @@ public final class GameStore: ObservableObject {
                   stall.coins >= cost else { return }
             stall.coins -= cost
             stall.recipeLevels[menuIndex] += 1
+            save()
+            onAnalyticsEvent?(.purchaseUpgrade(type: .recipe, tier: stall.recipeLevels[menuIndex], playSeconds: currentPlaySeconds))
+            return
 
         case .renovation:
             guard let cost = RenovationSystem.nextCost(for: stall), stall.coins >= cost else { return }
             stall.coins -= cost
             stall.renovationLevel += 1
             startRush()
+            onAnalyticsEvent?(.purchaseUpgrade(type: .renovation, tier: stall.renovationLevel, playSeconds: currentPlaySeconds))
             return
         }
-        save()
     }
 
     // MARK: - New spring
@@ -1933,6 +1983,7 @@ public final class GameStore: ObservableObject {
         }
         replaceRun(from: progress)
         defaults.removeObject(forKey: Self.springInFlightKey)
+        onAnalyticsEvent?(.newSpring(prestigeCount: progress.prestigeCount, playSeconds: currentPlaySeconds))
         return true
     }
 
@@ -2021,7 +2072,12 @@ public final class GameStore: ObservableObject {
 
     // MARK: - Lifecycle
 
-    public func markFirstLaunchComplete() { progress.isFirstLaunch = false; save() }
+    public func markFirstLaunchComplete(durationSeconds: Int = 0) {
+        guard progress.isFirstLaunch else { return }
+        progress.isFirstLaunch = false
+        save()
+        onAnalyticsEvent?(.tutorialComplete(seconds: max(0, durationSeconds)))
+    }
 
     public func setShopName(_ name: String) {
         progress.shopName = name.trimmingCharacters(in: .whitespaces).isEmpty ? "봄동 가게" : name

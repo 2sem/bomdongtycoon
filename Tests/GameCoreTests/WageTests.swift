@@ -689,4 +689,107 @@ final class WageTests: DotWorldTestCase {
         XCTAssertEqual(reloaded.farm.plots[1].workerLevel, 4)
         XCTAssertEqual(reloaded.farm.plots[1].workerExp, 6, accuracy: 0.01)
     }
+
+    // MARK: Payday warning & shortfall
+
+    func test_paydayWarning_nilWhenFarOrAffordableOrNoStaff() {
+        emptyStall(coins: 100)
+        // No staff: never warns even right before payday.
+        XCTAssertNil(WageSystem.paydayWarning(stall: store.stall, farm: store.farm, cost: 100, secondsUntilPayday: 10))
+
+        benchAlba(2) // payroll = 100
+        // Outside the 60s window: nil even if purchase leaves 0 coins.
+        XCTAssertNil(WageSystem.paydayWarning(
+            stall: store.stall, farm: store.farm, cost: 100,
+            secondsUntilPayday: WageSystem.warningWindowSeconds + 1))
+
+        // Inside the window, but coins after purchase still cover payroll.
+        store.stall.coins = 500
+        XCTAssertNil(WageSystem.paydayWarning(
+            stall: store.stall, farm: store.farm, cost: 400,
+            secondsUntilPayday: WageSystem.warningWindowSeconds))
+    }
+
+    func test_paydayWarning_countsStrikesMatchingSettlePayOrder() {
+        emptyStall(coins: 500)
+        // Tier 2 cook (250) is paid before tier 1 bench (50); total payroll = 300.
+        store.stall.tier2Count = 1
+        store.stall.menuCooks = [2, 0, 0]
+        store.stall.menuCookLevels = [1, 1, 1]
+        benchAlba(1)
+
+        // Spending 400 leaves 100: cook (250) strikes, bench (50) is still paid -> 1 strike, 200 short.
+        let warning = WageSystem.paydayWarning(
+            stall: store.stall, farm: store.farm, cost: 400, secondsUntilPayday: 25)
+        XCTAssertEqual(warning, WageSystem.PaydayWarning(
+            secondsRemaining: 25, payroll: 300, shortfall: 200, strikeCount: 1))
+
+        // Confirm `settle` produces the exact same strike count and shortfall.
+        var stall = store.stall
+        var farm = store.farm
+        stall.coins -= 400
+        let settled = WageSystem.settle(stall: &stall, farm: &farm)
+        XCTAssertEqual(settled.unpaidCount, warning?.strikeCount)
+        XCTAssertEqual(settled.shortfall, warning?.shortfall)
+    }
+
+    func test_paydayWarning_allWorkersStrikeWhenPostCoinsTooLow() {
+        emptyStall(coins: 500)
+        store.stall.tier2Count = 1
+        store.stall.menuCooks = [2, 0, 0]
+        benchAlba(2) // payroll = 250 + 50 + 50 = 350
+
+        let warning = WageSystem.paydayWarning(
+            stall: store.stall, farm: store.farm, cost: 480, secondsUntilPayday: 12)
+        XCTAssertEqual(warning?.strikeCount, 3)
+        XCTAssertEqual(warning?.payroll, 350)
+        XCTAssertEqual(warning?.shortfall, 330)
+    }
+
+    func test_paydayWarning_hireIncludesAddedWage() {
+        emptyStall(coins: 320)
+        // First hire (cost 300, wage 50) leaves 20 coins < 50 wage -> newly hired worker will strike.
+        let warning = WageSystem.paydayWarning(
+            stall: store.stall, farm: store.farm, cost: 300,
+            addedWage: WageSystem.wage(forTier: 1), secondsUntilPayday: 30)
+        XCTAssertEqual(warning, WageSystem.PaydayWarning(
+            secondsRemaining: 30, payroll: 50, shortfall: 30, strikeCount: 1))
+
+        // With 350 coins, 50 left covers the new hire's wage -> no warning.
+        store.stall.coins = 350
+        XCTAssertNil(WageSystem.paydayWarning(
+            stall: store.stall, farm: store.farm, cost: 300,
+            addedWage: WageSystem.wage(forTier: 1), secondsUntilPayday: 30))
+    }
+
+    func test_isPaydayApproaching_andStorePaydayWarning() {
+        emptyStall(coins: 500)
+        run(day - 30)
+        XCTAssertFalse(store.isPaydayApproaching, "no staff means no payday chip")
+
+        benchAlba(2) // payroll = 100
+        XCTAssertTrue(store.isPaydayApproaching)
+        let warning = store.paydayWarning(forPurchaseCost: 450)
+        XCTAssertEqual(warning?.strikeCount, 1)
+        XCTAssertEqual(warning?.shortfall, 50)
+        XCTAssertEqual(warning?.secondsRemaining ?? -1, 30, accuracy: 0.1)
+    }
+
+    func test_paydayEvent_reportsShortfallWhenWorkersStrike() {
+        emptyStall(coins: 100)
+        store.stall.tier2Count = 1
+        store.stall.menuCooks = [2, 0, 0]
+        benchAlba(1) // payroll = 300; coins = 100 -> cook strikes, bench paid 50, shortfall = 200
+        run(day + 1)
+        XCTAssertEqual(store.payday?.paid, 50)
+        XCTAssertEqual(store.payday?.paidCount, 1)
+        XCTAssertEqual(store.payday?.unpaidCount, 1)
+        XCTAssertEqual(store.payday?.shortfall, 200)
+
+        // Full payment next day reports 0 shortfall.
+        store.stall.coins = 1_000
+        run(day)
+        XCTAssertEqual(store.payday?.unpaidCount, 0)
+        XCTAssertEqual(store.payday?.shortfall, 0)
+    }
 }

@@ -30,7 +30,7 @@ struct GameRootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        stageWithStoreObservers
+        stageWithStateObservers
             .onReceive(NotificationCenter.default.publisher(for: .goldenPlotRipened)) { _ in
                 showGoldenToast()
             }
@@ -66,61 +66,9 @@ struct GameRootView: View {
             }
     }
 
-    private var stageWithSheets: some View {
-        stage
-            .environment(\.dotPlaySound, { DotSound.shared.play($0.effect) })
-            .sheet(isPresented: $showUpgrades) {
-                UpgradeSheet(isPresented: $showUpgrades)
-                    .environmentObject(store)
-            }
-            .sheet(isPresented: $showPrestige) {
-                PrestigeSheet(isPresented: $showPrestige) { showPrestige = false }
-                    .environmentObject(store)
-            }
-            .sheet(isPresented: $showStats) {
-                StatsSheet(isPresented: $showStats)
-                    .environmentObject(store)
-            }
-            .sheet(isPresented: $showMissions) {
-                MissionsSheet(isPresented: $showMissions)
-                    .environmentObject(store)
-            }
-            .sheet(isPresented: $showStaff) {
-                StaffSheet(isPresented: $showStaff, tab: $staffTab)
-                    .environmentObject(store)
-            }
-            .onAppear(perform: handleAppear)
-    }
-
-    private var stageWithProgressObservers: some View {
-        stageWithSheets
-            .onChange(of: isIntroOverlayUp) { _, isUp in
-                store.isSimulationPaused = isUp
-            }
-            .onChange(of: store.unclaimedCompletedMissionCount) { old, new in
-                guard new > old, !isIntroOverlayUp else { return }
-                announceMissionDone()
-            }
-            .onChange(of: store.payday) { _, payday in
-                guard let payday, !isIntroOverlayUp else { return }
-                announcePayday(payday)
-            }
-            .onChange(of: store.levelUps) { _, levelUps in
-                guard let levelUps, !isIntroOverlayUp else { return }
-                announceLevelUps(levelUps)
-            }
-            .onChange(of: store.isFlyerAvailable) { _, isAvailable in
-                if isAvailable { announceFlyerOnce() }
-            }
-            .onChange(of: isIntroOverlayUp) { _, isUp in
-                if !isUp, store.isFlyerAvailable { announceFlyerOnce() }
-            }
-            .onChange(of: store.flyerHandouts) { _, _ in announceFlyerUse() }
-            .onChange(of: store.flyerDeclines) { _, _ in announceFlyerFull() }
-    }
-
-    private var stageWithStoreObservers: some View {
-        stageWithProgressObservers
+    @ViewBuilder
+    private var stageWithStateObservers: some View {
+        stageWithGameplayObservers
             .onChange(of: store.isFeverReady) { _, isReady in
                 guard isReady, !isIntroOverlayUp, !FirstRunHint.fever.isDone else { return }
                 FirstRunHint.fever.markDone()
@@ -153,7 +101,37 @@ struct GameRootView: View {
             .onChange(of: store.rushStarts) { _, _ in announceRush() }
     }
 
-    private var stage: some View {
+    @ViewBuilder
+    private var stageWithGameplayObservers: some View {
+        stageWithSheets
+            .onAppear(perform: handleAppear)
+            .onChange(of: isIntroOverlayUp) { _, isUp in
+                store.isSimulationPaused = isUp
+            }
+            .onChange(of: store.unclaimedCompletedMissionCount) { old, new in
+                guard new > old, !isIntroOverlayUp else { return }
+                announceMissionDone()
+            }
+            .onChange(of: store.payday) { _, payday in
+                guard let payday, !isIntroOverlayUp else { return }
+                announcePayday(payday)
+            }
+            .onChange(of: store.levelUps) { _, levelUps in
+                guard let levelUps, !isIntroOverlayUp else { return }
+                announceLevelUps(levelUps)
+            }
+            .onChange(of: store.isFlyerAvailable) { _, isAvailable in
+                if isAvailable { announceFlyerOnce() }
+            }
+            .onChange(of: isIntroOverlayUp) { _, isUp in
+                if !isUp, store.isFlyerAvailable { announceFlyerOnce() }
+            }
+            .onChange(of: store.flyerHandouts) { _, _ in announceFlyerUse() }
+            .onChange(of: store.flyerDeclines) { _, _ in announceFlyerFull() }
+    }
+
+    @ViewBuilder
+    private var stageWithSheets: some View {
         ZStack {
             GameSceneView(bottomReserve: 0, coinTarget: coinTarget, isStorefrontHeld: isStorefrontHeld)
             if store.progress.isFirstLaunch {
@@ -217,6 +195,27 @@ struct GameRootView: View {
                         }
                     }
             }
+        }
+        .environment(\.dotPlaySound, { DotSound.shared.play($0.effect) })
+        .sheet(isPresented: $showUpgrades) {
+            UpgradeSheet(isPresented: $showUpgrades)
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showPrestige) {
+            PrestigeSheet(isPresented: $showPrestige) { showPrestige = false }
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showStats) {
+            StatsSheet(isPresented: $showStats)
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showMissions) {
+            MissionsSheet(isPresented: $showMissions)
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showStaff) {
+            StaffSheet(isPresented: $showStaff, tab: $staffTab)
+                .environmentObject(store)
         }
     }
 
@@ -357,16 +356,6 @@ struct GameRootView: View {
         store.isGiftHeld = false
     }
 
-    private func handleAppear() {
-        store.isSimulationPaused = isIntroOverlayUp
-        openDebugSheet()
-        // Held back so the toast lands after the splash instead of behind it.
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(3))
-            if store.isFlyerAvailable { announceFlyerOnce() }
-        }
-    }
-
     /// When the button becomes available: once per session, until the player has used it three times.
     private func announceFlyerOnce() {
         guard !isIntroOverlayUp, !didShowFlyerHint, flyerUses < FirstRunHint.flyerHintLimit else { return }
@@ -440,7 +429,13 @@ struct GameRootView: View {
         showToast(paid, announcement: paid)
         DotSound.shared.play(payday.paid > 0 ? .coin : .error)
         guard payday.unpaidCount > 0 else { return }
-        let unpaid = String(format: String(localized: "dot.payday.unpaid"), payday.unpaidCount)
+        let unpaid: String
+        if payday.shortfall > 0 {
+            unpaid = String(format: String(localized: "dot.payday.unpaid.shortfall"),
+                            CoinFormat.string(payday.shortfall), payday.unpaidCount)
+        } else {
+            unpaid = String(format: String(localized: "dot.payday.unpaid"), payday.unpaidCount)
+        }
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(2.7))
             showToast(unpaid, announcement: unpaid)
@@ -472,6 +467,15 @@ struct GameRootView: View {
             try? await Task.sleep(for: .seconds(2.5))
             guard !Task.isCancelled else { return }
             withAnimation(animation) { locationToast = nil }
+        }
+    }
+    private func handleAppear() {
+        store.isSimulationPaused = isIntroOverlayUp
+        openDebugSheet()
+        // Held back so the toast lands after the splash instead of behind it.
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            if store.isFlyerAvailable { announceFlyerOnce() }
         }
     }
 }
