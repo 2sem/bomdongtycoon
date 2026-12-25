@@ -47,33 +47,65 @@ public struct MissionState: Codable, Equatable {
     /// Paid once when every mission of the day is complete; fixed at roll time like a mission reward.
     public var bonusReward: Double = 0
     public var isBonusClaimed: Bool = false
+    /// First local dayKey this save rolled missions for; used to defer `triggerFever` to day 2+.
+    public var firstDayKey: Int = 0
+    /// Optional follow-up mission unlocked after claiming today's daily bonus.
+    public var extraMission: Mission? = nil
+    /// Wall-clock date when the extra mission becomes free to unlock (watching an ad skips this wait).
+    public var extraMissionAvailableAt: Date? = nil
+    /// Consecutive days the daily bonus has been claimed.
+    public var streakCount: Int = 0
+    /// Local dayKey of the most recent daily bonus claim, for consecutive-day streak continuity.
+    public var lastBonusClaimedDayKey: Int = 0
 
     public init() {}
 
-    public init(dayKey: Int, missions: [Mission], bonusReward: Double? = nil, isBonusClaimed: Bool = false) {
+    public init(dayKey: Int,
+                missions: [Mission],
+                bonusReward: Double? = nil,
+                isBonusClaimed: Bool = false,
+                firstDayKey: Int = 0,
+                extraMission: Mission? = nil,
+                extraMissionAvailableAt: Date? = nil,
+                streakCount: Int = 0,
+                lastBonusClaimedDayKey: Int = 0) {
         self.dayKey = dayKey
         self.missions = missions
         self.bonusReward = bonusReward ?? Self.defaultBonus(for: missions)
         self.isBonusClaimed = isBonusClaimed
+        self.firstDayKey = max(0, firstDayKey)
+        self.extraMission = extraMission
+        self.extraMissionAvailableAt = extraMissionAvailableAt
+        self.streakCount = max(0, streakCount)
+        self.lastBonusClaimedDayKey = max(0, lastBonusClaimedDayKey)
     }
 
-    /// Every mission of a day shares one reward, so the bonus is two of them.
-    static func defaultBonus(for missions: [Mission]) -> Double {
-        (missions.map(\.reward).max() ?? 0) * MissionSystem.dailyBonusMultiplier
+    /// Every mission of a day shares one reward; the daily bonus scales with the 7-day streak.
+    static func defaultBonus(for missions: [Mission], streakDay: Int = 1) -> Double {
+        let base = (missions.map(\.reward).max() ?? 0) * MissionSystem.dailyBonusMultiplier
+        return (base * MissionSystem.streakMultiplier(forDay: streakDay)).rounded()
     }
 
     /// All of today's missions are done (claimed or not). Never true for an empty day.
     public var isEverythingComplete: Bool { !missions.isEmpty && missions.allSatisfy(\.isComplete) }
     public var isBonusReady: Bool { isEverythingComplete && !isBonusClaimed }
 
-    private enum CodingKeys: String, CodingKey { case dayKey, missions, bonusReward, isBonusClaimed }
+    private enum CodingKeys: String, CodingKey {
+        case dayKey, missions, bonusReward, isBonusClaimed
+        case firstDayKey, extraMission, extraMissionAvailableAt, streakCount, lastBonusClaimedDayKey
+    }
 
-    /// Saves from before the bonus carry neither key: the bonus is derived from the missions then.
+    /// Saves from before the bonus, extra mission or streak carry none of those keys: every new key defaults cleanly.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        dayKey   = c.decodeOrDefault(.dayKey, 0)
-        missions = c.decodeLossyArray(Mission.self, forKey: .missions) ?? []
-        bonusReward = max(0, c.decodeOrDefault(.bonusReward, Self.defaultBonus(for: missions)))
-        isBonusClaimed = c.decodeOrDefault(.isBonusClaimed, false)
+        dayKey                  = c.decodeOrDefault(.dayKey, 0)
+        missions                = c.decodeLossyArray(Mission.self, forKey: .missions) ?? []
+        bonusReward             = max(0, c.decodeOrDefault(.bonusReward, Self.defaultBonus(for: missions)))
+        isBonusClaimed          = c.decodeOrDefault(.isBonusClaimed, false)
+        firstDayKey             = max(0, c.decodeOrDefault(.firstDayKey, 0))
+        extraMission            = c.decodeOrNil(Mission.self, forKey: .extraMission)
+        extraMissionAvailableAt = c.decodeOrNil(Date.self, forKey: .extraMissionAvailableAt)
+        streakCount             = max(0, c.decodeOrDefault(.streakCount, 0))
+        lastBonusClaimedDayKey  = max(0, c.decodeOrDefault(.lastBonusClaimedDayKey, 0))
     }
 }

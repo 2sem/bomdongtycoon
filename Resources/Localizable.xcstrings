@@ -1466,6 +1466,22 @@
         }
       }
     },
+    "dot.mission.bonus.streak" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streak %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연속 %@"
+          }
+        }
+      }
+    },
     "dot.mission.bonus.title" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1602,6 +1618,118 @@
         }
       }
     },
+    "dot.mission.extra.ad" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlock Now"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "바로 열기"
+          }
+        }
+      }
+    },
+    "dot.mission.extra.ad.accessibility" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlock extra mission now"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "추가 미션 바로 열기"
+          }
+        }
+      }
+    },
+    "dot.mission.extra.badge" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "EXTRA"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "추가"
+          }
+        }
+      }
+    },
+    "dot.mission.extra.ready" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready to unlock now"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지금 무료로 열 수 있어요"
+          }
+        }
+      }
+    },
+    "dot.mission.extra.start" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlock"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "열기"
+          }
+        }
+      }
+    },
+    "dot.mission.extra.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extra Mission"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "추가 미션"
+          }
+        }
+      }
+    },
+    "dot.mission.extra.wait" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free in %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "무료까지 %@"
+          }
+        }
+      }
+    },
     "dot.mission.fever" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1683,6 +1811,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "손님 %d명 대접하기"
+          }
+        }
+      }
+    },
+    "dot.mission.streak.count" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Day %d/%d"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d/%d일"
+          }
+        }
+      }
+    },
+    "dot.mission.streak.max" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Max x2.5 streak bonus active!"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최대 연속 보너스 x2.5 유지 중!"
+          }
+        }
+      }
+    },
+    "dot.mission.streak.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "7-Day Streak"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "7일 연속 보너스"
+          }
+        }
+      }
+    },
+    "dot.mission.streak.today" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish today for Day %d bonus %@!"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오늘 완료하면 %d일차 보너스 %@!"
+          }
+        }
+      }
+    },
+    "dot.mission.streak.tomorrow" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Return tomorrow for %@ bonus!"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "내일 돌아오면 보너스 %@!"
           }
         }
       }
