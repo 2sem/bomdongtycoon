@@ -38,7 +38,7 @@ public struct FlyerButton: View {
     private var button: some View {
         Button {
             guard store.requestFlyer() else { return }
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            DotHaptics.light()
             onTap()
         } label: {
             FlyerLabel(fee: CoinFormat.string(store.flyerFee), isShort: !store.canAffordFlyer)

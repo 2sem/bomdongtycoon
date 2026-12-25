@@ -237,7 +237,7 @@ public struct UpgradeSheet: View {
         store.purchaseUpgrade(.location)
         guard store.stall.locationTier == tier else { return }
         play(.purchase)
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        DotHaptics.success()
         isPresented = false
     }
 
@@ -391,7 +391,7 @@ public struct UpgradeSheet: View {
         store.purchaseUpgrade(.warehouse)
         guard store.stall.warehouseCapacity > capacity else { return }
         play(.purchase)
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        DotHaptics.success()
         AccessibilityNotification.Announcement(
             String(format: String(localized: "dot.warehouse.expanded"), store.stall.warehouseCapacity)
         ).post()

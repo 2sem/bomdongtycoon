@@ -10,6 +10,7 @@ struct GameRootView: View {
     @State private var showStats = false
     @State private var showPrestige = false
     @State private var showMissions = false
+    @State private var showSettings = false
     @State private var staffTab: StaffTab = .assign
     @State private var coinTarget: CGPoint?
     @State private var locationToast: String?
@@ -149,6 +150,7 @@ struct GameRootView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             HUDView(showUpgrades: $showUpgrades, showStaff: $showStaff, staffTab: $staffTab,
                     showPrestige: $showPrestige, showStats: $showStats,
+                    showSettings: $showSettings,
                     showsRenewalChip: !isIntroOverlayUp,
                     onRenewalTap: { showRenewalOffer = true }) { coinTarget = $0 }
         }
@@ -217,6 +219,9 @@ struct GameRootView: View {
             StaffSheet(isPresented: $showStaff, tab: $staffTab)
                 .environmentObject(store)
         }
+        .sheet(isPresented: $showSettings) {
+            SettingsSheet(isPresented: $showSettings)
+        }
     }
 
     /// `-dotSheet` (DEBUG): opens one screen straight away so it can be screenshot.
@@ -227,6 +232,7 @@ struct GameRootView: View {
         case "hire": staffTab = .hire; showStaff = true
         case "missions": showMissions = true
         case "stats": showStats = true
+        case "settings": showSettings = true
         case "prestige": showPrestige = true
         default: break
         }
@@ -243,7 +249,7 @@ struct GameRootView: View {
     }
 
     private var isStorefrontHeld: Bool {
-        showUpgrades || showStaff || showStats || showPrestige || showMissions || isAlertUp
+        showUpgrades || showStaff || showStats || showPrestige || showMissions || showSettings || isAlertUp
             || showBoostOffer || showGiftOffer || showFeverOffer || showRenewalOffer || showPartTimerOffer
     }
 
@@ -272,7 +278,7 @@ struct GameRootView: View {
                 isReady: ads.isReady(.boost),
                 onWatch: {
                     ads.watch(.boost) {
-                        if store.claimBoost() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+                        if store.claimBoost() { DotHaptics.success() }
                         showBoostOffer = false
                     }
                 },
@@ -287,7 +293,7 @@ struct GameRootView: View {
                 isReady: ads.isReady(.fever),
                 onWatch: {
                     ads.watch(.fever) {
-                        if store.claimFeverAdCharge() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+                        if store.claimFeverAdCharge() { DotHaptics.success() }
                         showFeverOffer = false
                     }
                 },
@@ -320,7 +326,7 @@ struct GameRootView: View {
                 isReady: ads.isReady(.gift),
                 onWatch: {
                     ads.watch(.gift) {
-                        if store.claimGift() != nil { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+                        if store.claimGift() != nil { DotHaptics.success() }
                         closeGiftOffer()
                     }
                 },
@@ -331,7 +337,7 @@ struct GameRootView: View {
 
     private func announceRenewal() {
         showRenewalOffer = false
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        DotHaptics.success()
         DotSound.shared.play(.purchase)
         let text = String(format: String(localized: "dot.renewal.toast"),
                           String(format: "%.1f", RenewalSystem.resultingRating))
@@ -340,7 +346,7 @@ struct GameRootView: View {
 
     private func announcePartTimer() {
         showPartTimerOffer = false
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        DotHaptics.success()
         DotSound.shared.play(.purchase)
         let text = String(localized: "dot.partTimer.toast")
         showToast(text, announcement: text)
@@ -416,7 +422,7 @@ struct GameRootView: View {
     private func showNewSpringToast() {
         let multiplier = PrestigeSystem.multiplierNumber(
             PrestigeSystem.legacyMultiplier(prestigeCount: store.progress.prestigeCount))
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        DotHaptics.success()
         showToast(
             String(format: String(localized: "prestige.toast"), multiplier),
             announcement: String(format: String(localized: "prestige.toast.accessibility"), multiplier))

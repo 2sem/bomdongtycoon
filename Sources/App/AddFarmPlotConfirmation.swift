@@ -72,7 +72,7 @@ struct AddFarmPlotConfirmation: ViewModifier {
         store.purchaseUpgrade(.farm)
         guard store.farm.plots.count == count + 1 else { return }
 
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        DotHaptics.success()
         DotSound.shared.play(.purchase)
         let text = String(format: String(localized: "dot.plot.toast"), count + 1)
         AccessibilityNotification.Announcement(

@@ -1,5 +1,6 @@
 import SpriteKit
 import UIKit
+import GameUI
 
 /// Short-lived effects: puffs, hearts, flying coins and cabbages, floating "+N". Sits above the
 /// day tint so labels and coins are never darkened. All positions are root space.
@@ -8,8 +9,6 @@ final class FXLayer: SKNode {
 
     private let scale: CGFloat
     private var reduceMotion: Bool { UIAccessibility.isReduceMotionEnabled }
-    private let impact = UIImpactFeedbackGenerator(style: .light)
-    private let notifier = UINotificationFeedbackGenerator()
 
     init(scale: CGFloat) {
         self.scale = scale
@@ -19,8 +18,8 @@ final class FXLayer: SKNode {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func lightHaptic() { impact.impactOccurred() }
-    func successHaptic() { notifier.notificationOccurred(.success) }
+    func lightHaptic() { DotHaptics.light() }
+    func successHaptic() { DotHaptics.success() }
 
     func puff(at point: CGPoint) {
         play(frames: "dot_fx_puff", count: 3, anchor: .pixel(6, 9), at: point, perFrame: 0.08)

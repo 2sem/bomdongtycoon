@@ -81,6 +81,7 @@ final class SwiftUIAdManager: NSObject, ObservableObject {
     func showAppOpen(completion: @escaping () -> Void) {
         guard let manager, !isShowingAd else { completion(); return }
         manager.show(unit: .launch, isTesting: Self.isTesting, viewController: topmostViewController) { _, _, _ in
+            Task { @MainActor in DotSound.shared.setAdActive(false) }
             completion()
         }
     }
@@ -101,6 +102,7 @@ final class SwiftUIAdManager: NSObject, ObservableObject {
             self.preparedPlacements.insert(placement)
             manager.show(rewardUnit: placement.unitName, needToWait: true, isTesting: Self.isTesting,
                          viewController: self.topmostViewController) { _, _, rewarded in
+                Task { @MainActor in DotSound.shared.setAdActive(false) }
                 if rewarded { GameAnalytics.log(.adReward(placement: placement)) }
                 completion(rewarded)
             }
@@ -182,12 +184,16 @@ extension SwiftUIAdManager: GADManagerDelegate {
     }
 
     nonisolated func GAD<E>(manager: GADManager<E>, willPresentADForUnit unit: E) {
-        MainActor.assumeIsolated { isShowingAd = true }
+        MainActor.assumeIsolated {
+            isShowingAd = true
+            DotSound.shared.setAdActive(true)
+        }
     }
 
     nonisolated func GAD<E>(manager: GADManager<E>, didDismissADForUnit unit: E) {
         MainActor.assumeIsolated {
             isShowingAd = false
+            DotSound.shared.setAdActive(false)
             if (unit as? GADUnitName) == .launch { isAppOpenReady = false }
         }
     }

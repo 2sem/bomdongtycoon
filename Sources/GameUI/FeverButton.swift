@@ -84,7 +84,7 @@ public struct FeverButton: View {
         TimelineView(.periodic(from: .now, by: 0.35)) { context in
             let hop = !reduceMotion && Int(context.date.timeIntervalSinceReferenceDate / 0.35) % 2 == 0
             Button {
-                if store.startFever() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+                if store.startFever() { DotHaptics.success() }
             } label: {
                 HStack(spacing: 4) {
                     DotImage("dot_ui_fever", scale: 1)

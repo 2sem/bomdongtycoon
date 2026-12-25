@@ -59,7 +59,7 @@ struct ExpandWarehouseConfirmation: ViewModifier {
         guard store.stall.warehouseCapacity == capacity else { return }
         store.expandWarehouse()
         guard store.stall.warehouseCapacity > capacity else { return }
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        DotHaptics.success()
         DotSound.shared.play(.purchase)
     }
 }
