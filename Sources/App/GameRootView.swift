@@ -30,21 +30,7 @@ struct GameRootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        withObservers
-            .onChange(of: store.isBoostAvailable || store.isBoostExtendable) { _, isOffered in
-                if !isOffered { showBoostOffer = false }
-            }
-            .onChange(of: store.isFeverAdAvailable) { _, isAvailable in
-                if !isAvailable { showFeverOffer = false }
-            }
-            .onChange(of: store.isRenewalAvailable) { _, isAvailable in
-                if !isAvailable { showRenewalOffer = false }
-            }
-            .onChange(of: store.isPartTimerAvailable) { _, isAvailable in
-                if !isAvailable { showPartTimerOffer = false }
-            }
-            .onChange(of: store.partTimerHires) { _, _ in announcePartTimer() }
-            .onChange(of: store.rushStarts) { _, _ in announceRush() }
+        stageWithStateObservers
             .onReceive(NotificationCenter.default.publisher(for: .goldenPlotRipened)) { _ in
                 showGoldenToast()
             }
@@ -80,8 +66,44 @@ struct GameRootView: View {
             }
     }
 
-    private var withObservers: some View {
-        withSheets
+    @ViewBuilder
+    private var stageWithStateObservers: some View {
+        stageWithGameplayObservers
+            .onChange(of: store.isFeverReady) { _, isReady in
+                guard isReady, !isIntroOverlayUp, !FirstRunHint.fever.isDone else { return }
+                FirstRunHint.fever.markDone()
+                showFeverPointer = true
+                showToast(String(format: String(localized: "dot.fever.firstReady"), Int(FeverSystem.duration)),
+                          announcement: String(format: String(localized: "dot.fever.firstReady"), Int(FeverSystem.duration)))
+            }
+            // The pointer only makes sense while the button says FEVER!: the gauge decays if it is ignored.
+            .onChange(of: store.isFeverReady) { _, isReady in
+                if !isReady { showFeverPointer = false }
+            }
+            .onChange(of: store.isGiftPresent) { _, isPresent in
+                if isPresent { ads.prepare(.gift) }
+            }
+            // A boost that runs out under the extend dialog leaves nothing to offer: without this the flag
+            // stays set, the storefront stays held and the dialog reopens by itself after the cooldown.
+            .onChange(of: store.isBoostAvailable || store.isBoostExtendable) { _, isOffered in
+                if !isOffered { showBoostOffer = false }
+            }
+            .onChange(of: store.isFeverAdAvailable) { _, isAvailable in
+                if !isAvailable { showFeverOffer = false }
+            }
+            .onChange(of: store.isRenewalAvailable) { _, isAvailable in
+                if !isAvailable { showRenewalOffer = false }
+            }
+            .onChange(of: store.isPartTimerAvailable) { _, isAvailable in
+                if !isAvailable { showPartTimerOffer = false }
+            }
+            .onChange(of: store.partTimerHires) { _, _ in announcePartTimer() }
+            .onChange(of: store.rushStarts) { _, _ in announceRush() }
+    }
+
+    @ViewBuilder
+    private var stageWithGameplayObservers: some View {
+        stageWithSheets
             .onAppear(perform: handleAppear)
             .onChange(of: isIntroOverlayUp) { _, isUp in
                 store.isSimulationPaused = isUp
@@ -106,48 +128,10 @@ struct GameRootView: View {
             }
             .onChange(of: store.flyerHandouts) { _, _ in announceFlyerUse() }
             .onChange(of: store.flyerDeclines) { _, _ in announceFlyerFull() }
-            .onChange(of: store.isFeverReady) { _, isReady in
-                guard isReady, !isIntroOverlayUp, !FirstRunHint.fever.isDone else { return }
-                FirstRunHint.fever.markDone()
-                showFeverPointer = true
-                showToast(String(format: String(localized: "dot.fever.firstReady"), Int(FeverSystem.duration)),
-                          announcement: String(format: String(localized: "dot.fever.firstReady"), Int(FeverSystem.duration)))
-            }
-            // The pointer only makes sense while the button says FEVER!: the gauge decays if it is ignored.
-            .onChange(of: store.isFeverReady) { _, isReady in
-                if !isReady { showFeverPointer = false }
-            }
-            .onChange(of: store.isGiftPresent) { _, isPresent in
-                if isPresent { ads.prepare(.gift) }
-            }
     }
 
-    private var withSheets: some View {
-        mainScene
-            .environment(\.dotPlaySound, { DotSound.shared.play($0.effect) })
-            .sheet(isPresented: $showUpgrades) {
-                UpgradeSheet(isPresented: $showUpgrades)
-                    .environmentObject(store)
-            }
-            .sheet(isPresented: $showPrestige) {
-                PrestigeSheet(isPresented: $showPrestige) { showPrestige = false }
-                    .environmentObject(store)
-            }
-            .sheet(isPresented: $showStats) {
-                StatsSheet(isPresented: $showStats)
-                    .environmentObject(store)
-            }
-            .sheet(isPresented: $showMissions) {
-                MissionsSheet(isPresented: $showMissions)
-                    .environmentObject(store)
-            }
-            .sheet(isPresented: $showStaff) {
-                StaffSheet(isPresented: $showStaff, tab: $staffTab)
-                    .environmentObject(store)
-            }
-    }
-
-    private var mainScene: some View {
+    @ViewBuilder
+    private var stageWithSheets: some View {
         ZStack {
             GameSceneView(bottomReserve: 0, coinTarget: coinTarget, isStorefrontHeld: isStorefrontHeld)
             if store.progress.isFirstLaunch {
@@ -211,6 +195,27 @@ struct GameRootView: View {
                         }
                     }
             }
+        }
+        .environment(\.dotPlaySound, { DotSound.shared.play($0.effect) })
+        .sheet(isPresented: $showUpgrades) {
+            UpgradeSheet(isPresented: $showUpgrades)
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showPrestige) {
+            PrestigeSheet(isPresented: $showPrestige) { showPrestige = false }
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showStats) {
+            StatsSheet(isPresented: $showStats)
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showMissions) {
+            MissionsSheet(isPresented: $showMissions)
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showStaff) {
+            StaffSheet(isPresented: $showStaff, tab: $staffTab)
+                .environmentObject(store)
         }
     }
 
@@ -452,16 +457,6 @@ struct GameRootView: View {
         DotSound.shared.play(.missionDone)
     }
 
-    private func handleAppear() {
-        store.isSimulationPaused = isIntroOverlayUp
-        openDebugSheet()
-        // Held back so the toast lands after the splash instead of behind it.
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(3))
-            if store.isFlyerAvailable { announceFlyerOnce() }
-        }
-    }
-
     private func showToast(_ text: String, announcement: String) {
         AccessibilityNotification.Announcement(announcement).post()
 
@@ -472,6 +467,15 @@ struct GameRootView: View {
             try? await Task.sleep(for: .seconds(2.5))
             guard !Task.isCancelled else { return }
             withAnimation(animation) { locationToast = nil }
+        }
+    }
+    private func handleAppear() {
+        store.isSimulationPaused = isIntroOverlayUp
+        openDebugSheet()
+        // Held back so the toast lands after the splash instead of behind it.
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            if store.isFlyerAvailable { announceFlyerOnce() }
         }
     }
 }

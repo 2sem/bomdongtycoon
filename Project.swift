@@ -78,6 +78,7 @@ let project = Project(
                 .target(name: "GameUI"),
                 .external(name: "GoogleMobileAds"),
                 .external(name: "GADManager"),
+                .external(name: "FirebaseAnalytics"),
                 .external(name: "FirebaseMessaging")
             ],
             settings: .settings(base: [
